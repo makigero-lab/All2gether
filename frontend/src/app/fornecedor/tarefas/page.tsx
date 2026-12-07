@@ -386,9 +386,9 @@ function CartaoTarefaLavandaria({
     <Card className={temSacos(t) ? "border-amber-600 bg-amber-50 dark:bg-amber-950/20" : undefined}>
       <CardContent className="space-y-3 p-4">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="flex min-w-0 items-center gap-1.5 text-base font-semibold">
-            <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <span className="truncate">{t.propriedade_id?.nome ?? "—"}</span>
+          <h3 className="flex min-w-0 items-start gap-1.5 text-base font-semibold">
+            <Building2 className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="break-words" title={t.propriedade_id?.nome ?? undefined}>{t.propriedade_id?.nome ?? "—"}</span>
           </h3>
           <EstadoTarefaBadge estado={estadoParaFornecedor(t.estado)} className="shrink-0" />
         </div>

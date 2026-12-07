@@ -925,7 +925,9 @@ exports.toggleChecklistItem = async (req, res) => {
     }
 
     // Busca a tarefa — só do próprio utilizador.
-    const tarefa = await Tarefa.findOne(comMembro({ _id: id }, utilizadorId));
+    const filtro = { _id: id };
+    if (req.user.empresa_id) filtro.empresa_id = req.user.empresa_id;
+    const tarefa = await Tarefa.findOne(comMembro(filtro, utilizadorId));
 
     if (!tarefa) {
       return res.status(404).json({ erro: 'Tarefa não encontrada.' });
@@ -933,6 +935,9 @@ exports.toggleChecklistItem = async (req, res) => {
 
     if (tarefa.estado === 'concluida' && !fechadaAutomaticamente(tarefa)) {
       return res.status(400).json({ erro: 'Não podes alterar a checklist de uma tarefa concluída.' });
+    }
+    if (tarefa.estado === 'cancelada') {
+      return res.status(400).json({ erro: 'Não podes alterar a checklist de uma tarefa cancelada.' });
     }
 
     // Valida índices.
@@ -970,6 +975,71 @@ exports.toggleChecklistItem = async (req, res) => {
     });
   } catch (err) {
     console.error('❌ toggleChecklistItem:', err.message);
+    return res.status(500).json({ erro: 'Erro interno do servidor.' });
+  }
+};
+
+/* ------------------------------------------------------------------ */
+/* PATCH /api/staff/tarefas/:id/checklist/:seccaoIndex                 */
+/* «Marcar todos» / «Desmarcar todos» de uma secção da checklist        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Marca (ou desmarca) TODOS os itens de uma secção da checklist_dinamica, num só pedido.
+ * Mesmas regras do toggle por item: só a própria pessoa da tarefa (e da mesma empresa), recusa se a
+ * limpeza estiver concluída (exceto fechada pelo sistema) e grava `primeiro_item_checklist_em` ao marcar.
+ *
+ * Body: { concluido: boolean } (obrigatório).
+ * Resposta 200: { seccao, concluido, total }
+ */
+exports.toggleChecklistSeccao = async (req, res) => {
+  try {
+    const utilizadorId = req.user && req.user.id;
+    if (!utilizadorId) {
+      return res.status(401).json({ erro: 'Não autenticado.' });
+    }
+
+    const { id, seccaoIndex } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ erro: 'ID de tarefa inválido.' });
+    }
+    if (!/^\d+$/.test(String(seccaoIndex))) {
+      return res.status(400).json({ erro: 'Índices inválidos.' });
+    }
+    const secIdx = parseInt(seccaoIndex, 10);
+    if (typeof req.body?.concluido !== 'boolean') {
+      return res.status(400).json({ erro: 'Indica «concluido» (verdadeiro ou falso).' });
+    }
+    const novoValor = req.body.concluido;
+
+    const filtro = { _id: id };
+    if (req.user.empresa_id) filtro.empresa_id = req.user.empresa_id;
+    const tarefa = await Tarefa.findOne(comMembro(filtro, utilizadorId));
+    if (!tarefa) {
+      return res.status(404).json({ erro: 'Tarefa não encontrada.' });
+    }
+
+    if (tarefa.estado === 'concluida' && !fechadaAutomaticamente(tarefa)) {
+      return res.status(400).json({ erro: 'Não podes alterar a checklist de uma tarefa concluída.' });
+    }
+    if (tarefa.estado === 'cancelada') {
+      return res.status(400).json({ erro: 'Não podes alterar a checklist de uma tarefa cancelada.' });
+    }
+
+    const sec = tarefa.checklist_dinamica && tarefa.checklist_dinamica[secIdx];
+    if (!sec) {
+      return res.status(400).json({ erro: 'Secção não encontrada na checklist.' });
+    }
+
+    for (const it of sec.items) it.concluido = novoValor;
+    if (novoValor && sec.items.length > 0 && !tarefa.primeiro_item_checklist_em) {
+      tarefa.primeiro_item_checklist_em = new Date();
+    }
+    await tarefa.save();
+
+    return res.status(200).json({ seccao: sec.nome, concluido: novoValor, total: sec.items.length });
+  } catch (err) {
+    console.error('❌ toggleChecklistSeccao:', err.message);
     return res.status(500).json({ erro: 'Erro interno do servidor.' });
   }
 };

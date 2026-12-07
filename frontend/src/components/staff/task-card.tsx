@@ -114,7 +114,7 @@ export function TaskCard({ tarefa, onAtualizar, mostrarDia = false }: { tarefa: 
           porAtribuir && "border-status-porat/40"
         )}
       >
-        <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 pb-3">
+        <CardHeader className="flex flex-row items-start gap-3 space-y-0 pb-3">
           <div className="flex min-w-0 items-start gap-3">
             <div
               className={cn(
@@ -127,7 +127,7 @@ export function TaskCard({ tarefa, onAtualizar, mostrarDia = false }: { tarefa: 
               <Icon className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <CardTitle className="truncate text-base">
+              <CardTitle className="line-clamp-3 break-words text-base" title={tarefa.rotulo_casa ?? tarefa.propriedade_nome}>
                 <Link
                   href={`/staff/tarefas/${tarefa.id}`}
                   prefetch
@@ -143,13 +143,13 @@ export function TaskCard({ tarefa, onAtualizar, mostrarDia = false }: { tarefa: 
                 {tarefa.tipo === "limpeza" && tarefa.tipo_limpeza && tarefa.tipo_limpeza !== "normal"
                   ? <TipoLimpezaBadge tipo={tarefa.tipo_limpeza} />
                   : tipoLabel[tarefa.tipo]}
+                {/* O selo fica por baixo do nome (não ao lado) para o nome usar a largura toda a 390 px. */}
+                {!eFechadaPeloSistema(tarefa) && (
+                  <EstadoTarefaBadge estado={tarefa.estado} perfil="staff" className="shrink-0" />
+                )}
               </div>
             </div>
           </div>
-          {/* O selo «Fechada pelo sistema · Confirmar» é largo: vai para uma linha própria, por baixo do nome. */}
-          {!eFechadaPeloSistema(tarefa) && (
-            <EstadoTarefaBadge estado={tarefa.estado} perfil="staff" className="shrink-0" />
-          )}
         </CardHeader>
         {eFechadaPeloSistema(tarefa) && (
           <div className="px-6 pb-3">
@@ -279,7 +279,7 @@ export function TaskCard({ tarefa, onAtualizar, mostrarDia = false }: { tarefa: 
           <div
             aria-hidden="true"
             className={cn(
-              buttonVariants({ size: "touch", variant: porAtribuir ? "outline" : "default" }),
+              buttonVariants({ size: "touch", variant: "outline" }),
               "w-full",
               porAtribuir && "opacity-50"
             )}

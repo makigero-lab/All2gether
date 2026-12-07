@@ -217,7 +217,7 @@ function LegendaCores() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="font-medium">Estado (tem prioridade):</span>
         {item("bg-amber-600", "Por gravar")}
-        {item("bg-destructive", "Erro / a eliminar")}
+        {item("bg-destructive-solid", "Erro / a eliminar")}
         {item("bg-emerald-600", "Concluída")}
         {item("bg-muted-foreground/40", "Por confirmar (fechada pelo sistema)")}
         {item("bg-muted-foreground/50", "Cancelada")}
@@ -316,7 +316,7 @@ function ContadorLimite({ tamanho, max, className = "" }: { tamanho: number; max
   return (
     <span
       role="status"
-      className={`block text-[11px] leading-tight ${noLimite ? "font-medium text-destructive" : "text-amber-700"} ${className}`}
+      className={`block text-[11px] leading-tight ${noLimite ? "font-medium text-destructive" : "text-amber-700 dark:text-amber-400"} ${className}`}
     >
       {tamanho}/{max}{noLimite ? " (limite atingido)" : ""}
     </span>
@@ -1461,7 +1461,7 @@ export function TabelaReservas({
         <Card className="border-amber-500/60 bg-background" role="alert">
           <CardContent className="flex flex-col gap-3 p-4 text-sm">
             <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span className="flex-1">
                 Este rascunho foi alterado noutro separador ({textoPendentes(contarPendentes(outroRascunho))} lá,{" "}
                 {textoPendentes(pendentes)} aqui). Escolhe qual versão fica: a outra substitui esta ou esta substitui a outra.
@@ -1482,7 +1482,7 @@ export function TabelaReservas({
       {semIdentidade && (
         <Card className="border-amber-500/50 bg-background" role="status">
           <CardContent className="flex items-start gap-2 p-4 text-sm">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span className="flex-1">
               Sem ligação ao servidor para confirmar quem és: as alterações ainda não ficam guardadas neste aparelho.
               Vou tentar outra vez; até lá, não feches a página.
@@ -1509,7 +1509,7 @@ export function TabelaReservas({
       {aviso && (
         <Card className="border-amber-500/50 bg-background" role="status">
           <CardContent className="flex items-start gap-2 p-4 text-sm">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span className="flex-1">{aviso}</span>
             <button type="button" onClick={() => setAviso(null)} aria-label="Fechar aviso" className="min-h-[44px] min-w-[44px]">
               <X className="mx-auto h-4 w-4" />
@@ -1526,7 +1526,7 @@ export function TabelaReservas({
             toast.tipo === "erro" ? "border-destructive/60 text-destructive" : toast.tipo === "aviso" ? "border-amber-500/60" : "border-emerald-600/50"
           }`}
         >
-          <AlertCircle className={`mt-0.5 h-4 w-4 shrink-0 ${toast.tipo === "aviso" ? "text-amber-600" : ""}`} aria-hidden="true" />
+          <AlertCircle className={`mt-0.5 h-4 w-4 shrink-0 ${toast.tipo === "aviso" ? "text-amber-600 dark:text-amber-400" : ""}`} aria-hidden="true" />
           <span className="min-w-0 flex-1 break-words">{toast.texto}</span>
           <button type="button" onClick={() => setToast(null)} aria-label="Fechar mensagem" className="-m-2 min-h-[44px] min-w-[44px] shrink-0">
             <X className="mx-auto h-4 w-4" />
@@ -1578,7 +1578,7 @@ export function TabelaReservas({
             <table className="w-full min-w-[1100px] table-fixed border-collapse text-sm">
               <thead>
                 <tr className="border-b bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                  <Cab chave="propriedade" rotulo="Propriedade" ordem={ordem} onOrdenar={ordenarPorColuna} className="w-[8rem]" />
+                  <Cab chave="propriedade" rotulo="Propriedade" ordem={ordem} onOrdenar={ordenarPorColuna} className="w-[12rem]" />
                   <Cab chave="check_in" rotulo="Check-in" ordem={ordem} onOrdenar={ordenarPorColuna} className="w-[7.25rem]" />
                   <Cab chave="hora_checkin" rotulo="Hora c/in" ordem={ordem} onOrdenar={ordenarPorColuna} className="hidden w-[6rem] min-[1600px]:table-cell" />
                   <Cab chave="check_out" rotulo="Check-out" ordem={ordem} onOrdenar={ordenarPorColuna} className="w-[7.25rem]" />
@@ -1668,7 +1668,7 @@ export function TabelaReservas({
                     <FragmentoLinha key={l.key} avisos={avisos}>
                       <tr className={`border-b last:border-0 hover:bg-muted/30 ${cor.tr}`}>
                         <td title={nome} className={`px-2 py-1 font-medium ${cor.faixa}`}>
-                          <div className="truncate">{nome}</div>
+                          <div className="line-clamp-2 break-words">{nome}</div>
                           {l.reserva && (
                             <div className="mt-0.5 flex flex-wrap gap-1 font-normal">
                               <EtiquetasReserva r={l.reserva} />
@@ -1711,7 +1711,7 @@ export function TabelaReservas({
                         </td>
                         <td className={`${FIXO_ESTADO} px-2 py-1 ${cor.fixo}`}>
                           {l.nova ? (
-                            <span className="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-900">Por gravar</span>
+                            <span className="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">Por gravar</span>
                           ) : l.eliminada ? (
                             <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-destructive">A eliminar</span>
                           ) : l.estado ? (
@@ -1724,7 +1724,7 @@ export function TabelaReservas({
                                 <EstadoTarefaBadge estado={estadoParaParceiro(l.estado)} />
                               )}
                               {l.pendentes.size > 0 && (
-                                <span className="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-900">Alterada</span>
+                                <span className="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">Alterada</span>
                               )}
                             </span>
                           ) : (
@@ -1875,12 +1875,12 @@ export function TabelaReservas({
                 <CardContent className="space-y-3 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h2 className="truncate text-base font-semibold">{nome}</h2>
+                      <h2 className="line-clamp-2 break-words text-base font-semibold" title={nome}>{nome}</h2>
                       <div className="mt-1 flex flex-wrap items-center gap-1">
                         <TipoLimpezaBadge tipo={l.valores.tipo_limpeza} />
                         {l.reserva && <EtiquetasReserva r={l.reserva} />}
                         {l.nova ? (
-                          <span className="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-900">Por gravar</span>
+                          <span className="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">Por gravar</span>
                         ) : l.eliminada ? (
                           <span className="rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-medium text-destructive">A eliminar</span>
                         ) : l.estado === "concluida" && l.reserva ? (
@@ -1891,7 +1891,7 @@ export function TabelaReservas({
                           <span className="text-xs text-muted-foreground">Sem limpeza</span>
                         )}
                         {!l.nova && l.pendentes.size > 0 && (
-                          <span className="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-900">Alterada, por gravar</span>
+                          <span className="rounded bg-amber-200 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">Alterada, por gravar</span>
                         )}
                       </div>
                     </div>

@@ -22,6 +22,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { lerUtilizador, fazerLogout, limparCacheAuth, type Role } from "@/lib/auth";
+import { AspetoCard } from "@/components/tema/aspeto-card";
 import { MeusDadosCard } from "@/components/rgpd/meus-dados-card";
 import { adminPatch } from "@/lib/api";
 
@@ -208,6 +209,7 @@ export function PerfilContent({ portalLabel }: { portalLabel: string }) {
         </CardContent>
       </Card>
 
+      <AspetoCard />
       {/* RGPD: descarregar os próprios dados */}
       <MeusDadosCard />
     </div>

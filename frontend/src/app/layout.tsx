@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { SCRIPT_TEMA } from "@/lib/tema";
+import { TemaSincronizar } from "@/components/tema/tema-sincronizar";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -44,9 +46,8 @@ export const viewport: Viewport = {
  * sem manipulações do Service Worker. Apenas a estrutura obrigatória:
  *   <html lang="pt"> <body> {children} </body> </html>
  *
- * O `suppressHydrationWarning` no <html> é necessário porque o next-themes
- * (ThemeToggle) injeta a classe dark/light no <html> via JS — sem esta flag,
- * o Next.js warna sobre mismatch entre SSR e CSR.
+ * O `suppressHydrationWarning` no <html> é necessário porque o script do tema (lib/tema.ts)
+ * injeta a classe `dark` e o color-scheme no <html> antes da hidratação.
  */
 export default function RootLayout({
   children,
@@ -55,7 +56,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-PT" suppressHydrationWarning>
+      <head>
+        {/* Aplica o tema (cookie + sistema) antes de pintar, sem clarão. O CSP já permite scripts inline. */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA }} />
+      </head>
       <body className={`${inter.variable} font-sans antialiased`}>
+        <TemaSincronizar />
         {children}
       </body>
     </html>

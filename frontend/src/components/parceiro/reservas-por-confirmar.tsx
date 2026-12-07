@@ -131,7 +131,7 @@ export function ReservasPorConfirmar({
     <Card className="border-amber-500/60" aria-label="Reservas por confirmar">
       <CardContent className="space-y-3 p-4">
         <div className="flex items-start gap-2">
-          <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <h2 className="text-base font-semibold">Reservas por confirmar ({lista.length})</h2>
             <p className="text-sm text-muted-foreground">

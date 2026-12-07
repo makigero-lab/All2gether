@@ -153,7 +153,7 @@ export function FechadasAutomaticamente() {
           <select
             value={dias}
             onChange={(e) => setDias(Number(e.target.value))}
-            className="h-8 rounded-md border bg-background px-2 text-xs text-foreground"
+            className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
             aria-label="Período das limpezas fechadas automaticamente"
           >
             {PERIODOS.map((p) => (

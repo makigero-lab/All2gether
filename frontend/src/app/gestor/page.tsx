@@ -217,7 +217,7 @@ export default function AdminDashboardPage() {
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-destructive-solid text-destructive-foreground">
                     <Siren className="h-5 w-5" />
                   </div>
                   <div className="flex-1">

@@ -89,7 +89,7 @@ export function DetalhesReservaCard({
       <CardContent className="pt-0">
         <div className="grid grid-cols-2 gap-3">
           <div className="flex items-start gap-2 rounded-md bg-background/60 p-2.5">
-            <LogIn className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <LogIn className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Check-in
@@ -101,7 +101,7 @@ export function DetalhesReservaCard({
             </div>
           </div>
           <div className="flex items-start gap-2 rounded-md bg-background/60 p-2.5">
-            <LogOut className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+            <LogOut className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Check-out
@@ -136,7 +136,7 @@ export function DetalhesReservaCard({
 
         {detalhes.notas_hospede && (
           <div className="mt-3 flex items-start gap-2 rounded-md bg-background/60 p-2.5">
-            <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Notas do hóspede
