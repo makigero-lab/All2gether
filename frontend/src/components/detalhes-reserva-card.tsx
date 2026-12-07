@@ -64,18 +64,22 @@ function textoHospedes(d: DetalhesReservaDTO): string {
 export function DetalhesReservaCard({
   detalhes,
   contacto,
+  mostrarNotasHospede = true,
 }: {
   detalhes?: DetalhesReservaDTO | null;
   contacto?: ContactoHospedeDTO | null;
+  /** A equipa não vê as notas do hóspede (vêm do Smoobu; o backend já nem as envia). O gestor vê. */
+  mostrarNotasHospede?: boolean;
 }) {
   if (!detalhes) return null;
+  const notas = mostrarNotasHospede ? detalhes.notas_hospede : null;
 
   const temAlgum =
     detalhes.checkin ||
     detalhes.checkout ||
     detalhes.pax != null ||
     detalhes.nome_hospede ||
-    detalhes.notas_hospede;
+    notas;
   if (!temAlgum) return null;
 
   return (
@@ -134,14 +138,14 @@ export function DetalhesReservaCard({
           </div>
         </div>
 
-        {detalhes.notas_hospede && (
+        {notas && (
           <div className="mt-3 flex items-start gap-2 rounded-md bg-background/60 p-2.5">
             <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Notas do hóspede
               </p>
-              <p className="whitespace-pre-line break-words text-sm">{detalhes.notas_hospede}</p>
+              <p className="whitespace-pre-line break-words text-sm">{notas}</p>
             </div>
           </div>
         )}

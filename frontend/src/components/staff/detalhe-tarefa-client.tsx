@@ -71,6 +71,7 @@ import {
 import { adminPost, adminPatch } from "@/lib/api";
 import type { TarefaMock, EstadoTarefa, TipoTarefa } from "@/lib/api";
 import { DetalhesReservaCard } from "@/components/detalhes-reserva-card";
+import { useAvisos } from "@/components/ui/avisos";
 import { BotaoComecei, BotaoNaoConsegui, horaCurta } from "@/components/staff/comecar-limpeza";
 
 const tipoIcon: Record<TarefaMock["tipo"], React.ComponentType<{ className?: string }>> = {
@@ -138,6 +139,7 @@ export function DetalheTarefaClient({
   checklist: string[];
 }) {
   const router = useRouter();
+  const { mostrar: mostrarAviso } = useAvisos();
   const Icon = tipoIcon[tarefa.tipo];
 
   // Prompt 113 — Se a tarefa JÁ estiver concluída (ex.: reabrir o detalhe),
@@ -147,6 +149,8 @@ export function DetalheTarefaClient({
   // fotos e notas e confirmá-la (fica com a hora real da confirmação).
   const fechadaPeloSistema = tarefa.estado === "concluida" && tarefa.conclusao_origem === "automatica";
   const jaConcluida = tarefa.estado === "concluida" && !fechadaPeloSistema;
+  // Cancelada: só leitura (o servidor recusa alterações à checklist), por isso os controlos ficam desativados.
+  const cancelada = tarefa.estado === "cancelada";
 
   // Início da limpeza («Comecei» / automático): estado local, atualizado sem recarregar a página
   // (recarregar perderia a checklist e as notas por gravar).
@@ -406,6 +410,8 @@ export function DetalheTarefaClient({
       // Mostra a mensagem verde durante 1.2s antes de redirecionar. Uma limpeza confirmada depois do fecho
       // automático volta ao sítio de onde veio (lista, calendário ou aviso), não ao início.
       setTimeout(() => {
+        // O aviso vive no layout raiz: sobrevive à mudança de ecrã e aparece já na lista.
+        mostrarAviso({ texto: fechadaPeloSistema ? "Limpeza confirmada." : "Limpeza concluída.", tipo: "sucesso" });
         if (fechadaPeloSistema && typeof window !== "undefined" && window.history.length > 1) router.back();
         else router.push("/staff");
       }, fechadaPeloSistema ? 3000 : 1200);
@@ -713,6 +719,7 @@ export function DetalheTarefaClient({
                               variant="outline"
                               size="sm"
                               className="min-h-11 px-3"
+                              disabled={cancelada}
                               onClick={() => marcarSeccao(secIdx, secConcluidos !== secTotal)}
                               aria-label={`${secConcluidos === secTotal ? "Desmarcar todos" : "Marcar todos"}: ${sec.nome || "Secção"}`}
                             >
@@ -748,7 +755,7 @@ export function DetalheTarefaClient({
                                 onCheckedChange={(v) =>
                                   toggleItemDinamico(secIdx, itemIdx, v)
                                 }
-                                disabled={jaConcluida}
+                                disabled={jaConcluida || cancelada}
                               />
                               <label
                                 htmlFor={checkboxId}
@@ -777,6 +784,7 @@ export function DetalheTarefaClient({
                     variant="outline"
                     size="sm"
                     className="min-h-11 px-3"
+                    disabled={cancelada}
                     onClick={() => marcarTodosSimples(!todasMarcadasSimples)}
                   >
                     {todasMarcadasSimples ? "Desmarcar todos" : "Marcar todos"}
@@ -799,7 +807,7 @@ export function DetalheTarefaClient({
                         id={checkboxId}
                         checked={checked}
                         onCheckedChange={(v) => toggleItem(index, v)}
-                        disabled={jaConcluida}
+                        disabled={jaConcluida || cancelada}
                       />
                       <label
                         htmlFor={checkboxId}
@@ -893,7 +901,18 @@ export function DetalheTarefaClient({
         )}
 
         {/* Prompt 95 — Card de detalhes da reserva Smoobu (se existir). */}
-        <DetalhesReservaCard detalhes={tarefa.detalhes_reserva} />
+        <DetalhesReservaCard detalhes={tarefa.detalhes_reserva} mostrarNotasHospede={false} />
+
+        {/* Notas que o proprietário escreveu na reserva: só leitura, compactas. */}
+        {tarefa.notas_proprietario && tarefa.notas_proprietario.trim() && (
+          <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-card px-3 py-2">
+            <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" aria-hidden />
+            <div className="min-w-0">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Notas do proprietário</p>
+              <p className="whitespace-pre-wrap break-words text-sm text-foreground">{tarefa.notas_proprietario}</p>
+            </div>
+          </div>
+        )}
 
         {/* Prompt 126 — Observações/notas internas da propriedade (regras de acesso, etc.). */}
         {tarefa.observacoes_propriedade && tarefa.observacoes_propriedade.trim() && (
@@ -915,7 +934,7 @@ export function DetalheTarefaClient({
       </main>
 
       {/* Botão Concluir Limpeza — fixo no fundo */}
-      <footer className="sticky bottom-0 space-y-2 border-t bg-background/95 p-4 backdrop-blur">
+      <footer data-aviso-evitar className="sticky bottom-0 space-y-2 border-t bg-background/95 p-4 backdrop-blur">
         {/* Mensagem de erro */}
         {erroConcluir && (
           <p className="text-center text-sm text-destructive">{erroConcluir}</p>

@@ -147,6 +147,8 @@ export interface TarefaMock {
   checklist_do_tipo?: boolean;
   // Prompt 126 — Observações/notes internas da propriedade (ex.: regras de acesso).
   observacoes_propriedade?: string | null;
+  // Notas que o proprietário escreveu na reserva (só leitura; o backend só as envia quando a limpeza vem de uma reserva do proprietário).
+  notas_proprietario?: string | null;
   // Prompt 133 — Checklist dinâmica (snapshot do ModeloChecklist associado à
   // propriedade no momento da criação da tarefa). Quando existe, o detalhe do
   // staff renderiza secções + items em vez da checklist flat (array de strings).

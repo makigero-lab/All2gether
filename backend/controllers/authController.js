@@ -402,9 +402,6 @@ exports.minhaTarefaDetalhe = async (req, res) => {
       }
     }
 
-    // Prompt 137 — Debug log para confirmar que detalhes_reserva é devolvido.
-    console.log('📋 minhaTarefaDetalhe — tarefa', tarefa._id, 'detalhes_reserva:', JSON.stringify(tarefa.detalhes_reserva));
-
     // Prompt 139 — Cálculo on-the-fly de tempo_viagem_minutos se a tarefa não
     // tem o campo preenchido. Procura a tarefa anterior do mesmo staff no
     // mesmo dia e calcula a viagem Haversine.

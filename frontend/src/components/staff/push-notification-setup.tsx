@@ -123,7 +123,7 @@ export function PushNotificationSetup() {
 
   return (
     // Fixo por cima da barra inferior: aparecer depois da verificação assíncrona não empurra a página.
-    <div role="status" className={`fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center gap-2 rounded-lg border p-3 text-sm shadow-lg transition-colors md:max-w-2xl ${
+    <div role="status" data-aviso-evitar className={`fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center gap-2 rounded-lg border p-3 text-sm shadow-lg transition-colors md:max-w-2xl ${
       sucesso
         ? "border-emerald-500/50 bg-emerald-50 dark:bg-emerald-950"
         : "border-primary/30 bg-background"

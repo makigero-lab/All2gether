@@ -7,8 +7,7 @@ import { User, LogOut, ChevronDown, CalendarDays } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { lerUtilizador, fazerLogout, type Role } from "@/lib/auth";
 import { NotificationBell } from "@/components/notification-bell";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { SeletorTema } from "@/components/tema/seletor-tema";
+import { MenuTema } from "@/components/tema/menu-tema";
 
 /**
  * UserMenu — Dropdown de utilizador partilhado (FIX: header parceiro/fornecedor).
@@ -175,9 +174,8 @@ export function PortalHeader({ portalLabel }: { portalLabel: string }) {
 
       {/* Sino (avisos dentro da aplicação, sem push) + menu do utilizador (avatar + logout) */}
       <div className="flex items-center gap-1">
-        {/* Aspeto: 3 posições a partir de 640 px; abaixo disso o botão sol/lua (cabe na barra). */}
-        <SeletorTema compacto className="mr-1 hidden sm:flex" />
-        <ThemeToggle className="h-11 w-11 sm:hidden" />
+        {/* Aspeto: um só botão (mostra o tema atual) com menu Sistema/Claro/Escuro, igual em todos os tamanhos. */}
+        <MenuTema />
         <NotificationBell />
         <UserMenu />
       </div>
