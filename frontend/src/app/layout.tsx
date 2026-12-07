@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { SCRIPT_TEMA } from "@/lib/tema";
 import { TemaSincronizar } from "@/components/tema/tema-sincronizar";
+import { AvisosProvider } from "@/components/ui/avisos";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -62,7 +63,7 @@ export default function RootLayout({
       </head>
       <body className={`${inter.variable} font-sans antialiased`}>
         <TemaSincronizar />
-        {children}
+        <AvisosProvider>{children}</AvisosProvider>
       </body>
     </html>
   );

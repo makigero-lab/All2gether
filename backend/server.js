@@ -28,6 +28,7 @@ const cors = require('cors');
 const rateLimit = require('express-rate-limit');
 
 const gestorRoutes = require('./routes/gestorRoutes');
+const respostaEquipa = require('./middleware/respostaEquipa');
 const adminRoutes = require('./routes/adminRoutes');
 const authRoutes = require('./routes/authRoutes');
 const ausenciaRoutes = require('./routes/ausenciaRoutes');
@@ -128,7 +129,7 @@ app.get('/', (req, res) => {
 });
 
 // Autenticação (login público + /me protegido).
-app.use('/api/auth', authRoutes);
+app.use('/api/auth', respostaEquipa, authRoutes);
 
 // Painel do Gestor de Operações (admin e gestor).
 // NOTA: a proteção por auth + isGestor é aplicada dentro de gestorRoutes.js.
@@ -146,7 +147,7 @@ app.use('/api/gestor/relatorios', relatorioRoutes);
 app.use('/api/admin', adminRoutes);
 
 // Staff — gestão das próprias ausências (pedidos de férias/doença).
-app.use('/api/staff', staffRoutes);
+app.use('/api/staff', respostaEquipa, staffRoutes);
 
 // Smoobu — receção de webhooks INBOUND (reservas de Alojamento Local).
 // Endpoint público (autentica via SMOOBU_API_KEY no header, NÃO via JWT).
