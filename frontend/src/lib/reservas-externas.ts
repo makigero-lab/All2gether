@@ -57,20 +57,29 @@ export function textoLongosDeFora(n: number): string | null {
   return `«Escolher todos» não inclui ${n === 1 ? "1 período" : `${n} períodos`} com mais de 30 noites.`;
 }
 
-/** «De: Casa A, Casa B» (até 3 nomes distintos) ou «De: Casa A, Casa B, Casa C e mais 1». */
-export function textoDeCasas(casas: string[]): string {
+/** Casas distintas a mostrar no diálogo de confirmação em lote (as restantes contam-se em «+ N mais»). */
+export const LIMITE_CASAS_DIALOGO = 5;
+
+/** Nomes distintos (por ordem) até ao limite, e quantos ficaram de fora. */
+export function resumoDeCasas(casas: string[], limite: number = LIMITE_CASAS_DIALOGO): { nomes: string[]; mais: number } {
   const unicas = [...new Set(casas)];
-  if (unicas.length === 0) return "";
-  if (unicas.length <= 3) return `De: ${unicas.join(", ")}`;
-  return `De: ${unicas.slice(0, 3).join(", ")} e mais ${unicas.length - 3}`;
+  return { nomes: unicas.slice(0, limite), mais: Math.max(0, unicas.length - limite) };
+}
+
+/** «De: Casa A, Casa B» ou «De: A, B, C, D, E + 2 mais» (texto simples, p. ex. para leitores de ecrã). */
+export function textoDeCasas(casas: string[]): string {
+  const { nomes, mais } = resumoDeCasas(casas);
+  if (nomes.length === 0) return "";
+  return `De: ${nomes.join(", ")}${mais > 0 ? ` + ${mais} mais` : ""}`;
 }
 
 /** Texto do diálogo de confirmação de «Marcar como bloqueio» em lote. */
-export function textoConfirmarBloqueio(n: number, casas: string[] = []): { titulo: string; descricao: string; casas: string; confirmar: string } {
+export function textoConfirmarBloqueio(n: number, casas: string[] = []): { titulo: string; descricao: string; casas: string; listaCasas: { nomes: string[]; mais: number }; confirmar: string } {
   return {
     titulo: n === 1 ? "Marcar 1 período como bloqueio?" : `Marcar ${n} períodos como bloqueio?`,
     descricao: `${n === 1 ? "Fica ignorado" : "Ficam ignorados"}: não ${n === 1 ? "cria" : "criam"} limpezas e não voltamos a perguntar por ${n === 1 ? "ele" : "eles"}. Não dá para desfazer.`,
     casas: textoDeCasas(casas),
+    listaCasas: resumoDeCasas(casas),
     confirmar: n === 1 ? "Marcar como bloqueio" : `Marcar ${n} como bloqueio`,
   };
 }

@@ -9,7 +9,7 @@ const fonte = readFileSync(new URL("./reservas-externas.ts", import.meta.url), "
 const { outputText } = ts.transpileModule(fonte, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
 const exp = {};
 new Function("exports", outputText)(exp);
-const { hojeLisboaISO, somarDiasISO, ultimoDiaDoFiltro, passaFiltroChegada, ordenarPorChegada, dataComAno, periodoComAno, textoLongosDeFora, textoConfirmarBloqueio, textoDeCasas, emCurso, OPCOES_CHEGADA } = exp;
+const { hojeLisboaISO, somarDiasISO, ultimoDiaDoFiltro, passaFiltroChegada, ordenarPorChegada, dataComAno, periodoComAno, textoLongosDeFora, textoConfirmarBloqueio, textoDeCasas, resumoDeCasas, emCurso, OPCOES_CHEGADA } = exp;
 
 test("S4: hoje em Lisboa, mesmo perto da meia-noite UTC", () => {
   assert.equal(hojeLisboaISO(new Date("2026-07-14T23:30:00Z")), "2026-07-15"); // verão: já é dia 15 em Lisboa
@@ -62,8 +62,9 @@ test("S4: o diálogo de «Marcar como bloqueio» diz quantos, de que casas e que
   assert.equal(t.confirmar, "Marcar 14 como bloqueio");
   assert.equal(textoConfirmarBloqueio(1, ["X"]).titulo, "Marcar 1 período como bloqueio?");
   assert.match(textoConfirmarBloqueio(1, ["X"]).descricao, /^Fica ignorado: não cria limpezas/);
-  assert.equal(textoDeCasas(["A", "B", "C", "D"]), "De: A, B, C e mais 1");
-  assert.equal(textoDeCasas(["Casa A", "Casa B (Rua Augusta)", "Casa C", "Casa A", "D", "E"]), "De: Casa A, Casa B (Rua Augusta), Casa C e mais 2");
-  assert.equal(textoDeCasas(["A", "B", "C"]), "De: A, B, C");
+  assert.equal(textoDeCasas(["A", "B", "C", "D"]), "De: A, B, C, D");
+  assert.equal(textoDeCasas(["Casa A", "Casa B (Rua Augusta)", "Casa C", "Casa A", "D", "E", "F", "G"]), "De: Casa A, Casa B (Rua Augusta), Casa C, D, E + 2 mais");
+  assert.deepEqual(resumoDeCasas(["A", "B", "C", "D", "E", "F"]), { nomes: ["A", "B", "C", "D", "E"], mais: 1 });
+  assert.deepEqual(textoConfirmarBloqueio(2, ["A", "B"]).listaCasas, { nomes: ["A", "B"], mais: 0 });
   assert.equal(textoDeCasas([]), "");
 });

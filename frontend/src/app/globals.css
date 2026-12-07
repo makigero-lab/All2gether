@@ -1028,7 +1028,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  background: hsl(var(--foreground) / 0.05);
+  background: hsl(var(--foreground) / 0.1);
   pointer-events: none;
 }
 .dark .vista-dia__fora {
@@ -1046,8 +1046,42 @@
 .vista-dia__viagem {
   position: absolute;
   border-radius: 4px;
-  background: repeating-linear-gradient(45deg, hsl(var(--muted)), hsl(var(--muted)) 4px, transparent 4px, transparent 8px);
-  opacity: 0.9;
+  background: repeating-linear-gradient(45deg, hsl(var(--muted-foreground) / 0.4), hsl(var(--muted-foreground) / 0.4) 2px, transparent 2px, transparent 7px);
+}
+.dark .vista-dia__viagem {
+  background: repeating-linear-gradient(45deg, hsl(var(--muted-foreground) / 0.5), hsl(var(--muted-foreground) / 0.5) 2px, transparent 2px, transparent 7px);
+}
+/* Legenda da vista Dia: amostras com a mesma aparência do que explicam. */
+.vista-dia__legenda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+.vista-dia__legenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.vista-dia__amostra {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 1.25rem;
+  height: 0.875rem;
+  border-radius: 3px;
+  border: 1px solid hsl(var(--border));
+  overflow: hidden;
+}
+.vista-dia__amostra > i {
+  position: absolute;
+  inset: 0;
+  height: auto;
 }
 .vista-dia__cartao {
   position: absolute;

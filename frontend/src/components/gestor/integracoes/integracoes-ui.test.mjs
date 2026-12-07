@@ -164,3 +164,20 @@ test("ronda 3: rótulo único para casas homónimas em todos os ecrãs; botões 
   assert.doesNotMatch(calendario, /h-8 w-8/);
   assert.doesNotMatch(porConfirmar, /nova tentativa|a tentar de novo/);
 });
+
+test("Lote UX: seletor da casa mostra o rótulo completo por baixo; o diálogo de bloqueio lista as casas e «+ N mais»", () => {
+  assert.match(assistente, /data-casa-escolhida/);
+  assert.match(assistente, /w-full min-w-0 truncate/);
+  assert.match(confirmar, /data-lista-casas/);
+  assert.match(confirmar, /\+ \{itensMais\} mais/);
+  assert.match(confirmar, /break-words/);
+  assert.match(porConfirmar, /itens=\{bloqueioT\.listaCasas\.nomes\} itensMais=\{bloqueioT\.listaCasas\.mais\}/);
+  assert.match(parceiroPorConfirmar, /itens=\{bloqueioT\.listaCasas\.nomes\}/);
+});
+
+test("Lote UX: a vista Dia do gestor tem legenda do sombreado e da viagem", () => {
+  const vistaDia = ler("../vista-dia-equipa.tsx");
+  assert.match(vistaDia, /data-testid="vista-dia-legenda"/);
+  assert.match(vistaDia, /Fora do horário/);
+  assert.match(vistaDia, /Tempo de viagem/);
+});
