@@ -11,7 +11,8 @@
  * Abrange: tipo 'limpeza', estado atribuida/por_atribuir/nao_atribuida, sem início, de
  * --desde (por defeito amanhã) em diante. Fica de fora: em curso, concluídas, canceladas,
  * manutenções, as que o gestor desatribuiu à mão e as que ele fixou à mão (ver utils/origemLimpeza.js). O dia nunca muda; a hora e a equipa sim.
- * Por dia: casas com mais pessoas primeiro, depois pela hora atual.
+ * Por dia: casas com mais pessoas primeiro, depois pela hora fixada pelo gestor (se houver) e pelo id.
+ * Todas as candidatas são limpas na cópia antes de planear, para a 2.ª passagem dar o mesmo resultado da 1.ª.
  *
  * Uso (a URI vem do ambiente, nunca da linha de comandos):
  *   SRC_URI=... node scripts/reatribuir-futuras.js                 # simula e grava o relatório
@@ -79,6 +80,8 @@ async function planear(desde, info = {}) {
     info.porOrigem[o].total++;
     if (fixadaPeloGestor(t, reserva, H.temHoraReal)) {
       info.porOrigem[o].fixadas_pelo_gestor++;
+      // Limitação: depois de receber pessoa na 1.ª passagem, esta limpeza deixa de ser candidata (o modelo não distingue
+      // pessoa posta pela automação da posta pelo gestor), pelo que a 1.ª->2.ª passagem pode ainda trocar algumas; a 3.ª = 2.ª.
       // Fixada e sem pessoa: procura-se quem caiba à hora que o gestor pôs (a hora nunca muda).
       if (!t.utilizador_id && !(t.equipa_atribuida && t.equipa_atribuida.length) && H.temHoraReal(t.data)) {
         info.porOrigem[o].a_preencher_a_hora_fixa++;
@@ -94,18 +97,24 @@ async function planear(desde, info = {}) {
     const k = `${t.empresa_id}|${dia(t.data)}`;
     porDia.set(k, [...(porDia.get(k) || []), t]);
   }
+  // Limpa TODAS as candidatas de uma vez, antes de planear o primeiro dia. Se cada dia só limpasse as suas, a carga
+  // semanal (e o «mesmo prédio»/rotação) de um dia contava as limpezas dos outros dias no estado em que estavam
+  // (já refeitas, ou ainda as antigas): o resultado dependia do ponto de partida e nunca convergia.
+  // Assim o plano só depende do que não muda (fixadas, em curso, ausências), e repetir dá o mesmo.
+  await Tarefa.updateMany(
+    { _id: { $in: cands.map((t) => t._id) } },
+    { $set: { utilizador_id: null, equipa_atribuida: [], pessoas_em_falta: 0, estado: 'por_atribuir', motivo_nao_atribuicao: null } }
+  );
   const plano = [];
   for (const k of [...porDia.keys()].sort((a, b) => a.split('|')[1].localeCompare(b.split('|')[1]))) {
     const lista = porDia.get(k);
-    // Limpa o dia na cópia (nada fica de fora da agenda de ninguém).
-    await Tarefa.updateMany(
-      { _id: { $in: lista.map((t) => t._id) } },
-      { $set: { utilizador_id: null, equipa_atribuida: [], pessoas_em_falta: 0, estado: 'por_atribuir', motivo_nao_atribuicao: null } }
-    );
+    // Casas com mais pessoas primeiro; depois a hora SÓ se o gestor a fixou (as outras horas são resultado do motor
+    // numa passagem anterior e mudariam a ordem de uma passagem para a seguinte); por fim o id.
+    const horaDe = (t) => (horaFixaDe.has(String(t._id)) ? new Date(t.data).getTime() : 0);
     lista.sort((a, b) => {
       const sa = Number(props.get(String(a.propriedade_id))?.staff_necessario) || 1;
       const sb = Number(props.get(String(b.propriedade_id))?.staff_necessario) || 1;
-      return sb - sa || new Date(a.data) - new Date(b.data) || String(a._id).localeCompare(String(b._id));
+      return sb - sa || horaDe(a) - horaDe(b) || String(a._id).localeCompare(String(b._id));
     });
     for (const t of lista) {
       const prop = props.get(String(t.propriedade_id));
