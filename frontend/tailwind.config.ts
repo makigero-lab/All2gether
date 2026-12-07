@@ -19,6 +19,7 @@ const config: Config = {
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
+        ctl: "hsl(var(--ctl))",
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
@@ -33,6 +34,8 @@ const config: Config = {
         destructive: {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
+          // Fundo sólido com texto branco (botões, selos): no escuro é mais escuro que o do texto.
+          solid: "hsl(var(--destructive-solid))",
         },
         muted: {
           DEFAULT: "hsl(var(--muted))",

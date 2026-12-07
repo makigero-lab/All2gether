@@ -30,6 +30,7 @@ import {
 import { fazerLogout, lerUtilizador } from "@/lib/auth";
 import type { UtilizadorAuth } from "@/lib/auth";
 import { NotificationBell } from "@/components/notification-bell";
+import { ThemeToggle } from "@/components/theme-toggle";
 // Prompt Extra — parsearDataSegura para compatibilidade Safari/iOS.
 import { dataPorExtenso, parsearDataSegura } from "@/lib/utils";
 import { mensagemErro } from "@/lib/rascunho-staff";
@@ -314,7 +315,8 @@ export default function StaffPage() {
             </div>
           </div>
           {/* Prompt 114 — Sino de Notificações + Botão logout */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
+            <ThemeToggle className="h-11 w-11 sm:h-9 sm:w-9" />
             <NotificationBell />
             <Link
               href="/staff/perfil"
@@ -467,7 +469,7 @@ export default function StaffPage() {
                 </div>
                 <div className="space-y-4">
                   {tarefasConcluidasDia.map((t) => (
-                    <div key={t._id} className={eFechadaPeloSistema(t) ? "" : "opacity-60"}>
+                    <div key={t._id} className={eFechadaPeloSistema(t) ? "" : "opacity-60 dark:opacity-[0.85]"}>
                       <TaskCard tarefa={adaptarTarefa(t, rotulos)} />
                     </div>
                   ))}

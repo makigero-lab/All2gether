@@ -64,8 +64,10 @@ function minutosDe(hhmm: string): number | null {
   const m = /^(\d{2}):(\d{2})$/.exec(hhmm);
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
+/** Hora do dia (módulo 24 h): uma limpeza que acaba depois da meia-noite mostra «01:10», nunca «25:10». */
 function hhmm(min: number): string {
-  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  const m = ((min % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 function primeiro(nome?: string | null): string {
   return (nome ?? "").split(" ")[0] || (nome ?? "");

@@ -7,6 +7,7 @@ import { AlertCircle, ArrowLeft, Loader2, Mail, User } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AspetoCard } from "@/components/tema/aspeto-card";
 import { MeusDadosCard } from "@/components/rgpd/meus-dados-card";
 import { fazerLogout, lerUtilizador, type UtilizadorAuth } from "@/lib/auth";
 
@@ -79,6 +80,7 @@ export function PerfilSimples({ voltarPara }: { voltarPara: string }) {
           <Badge variant="secondary">{ROLE_LABEL[user.role] ?? user.role}</Badge>
         </CardContent>
       </Card>
+      <AspetoCard />
       <MeusDadosCard />
       <div className="w-full max-w-lg">
         <Button variant="outline" className="h-11 w-full gap-2 text-destructive hover:bg-destructive/5" onClick={() => fazerLogout()}>

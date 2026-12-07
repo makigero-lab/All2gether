@@ -189,7 +189,7 @@ export function GestorSidebar() {
             <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
             {item.label}
             {item.href === "/gestor/integracoes" && errosIntegracoes > 0 && (
-              <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-semibold text-destructive-foreground" aria-label={`${errosIntegracoes} com erro`}>{errosIntegracoes}</span>
+              <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-destructive-solid px-1.5 text-xs font-semibold text-destructive-foreground" aria-label={`${errosIntegracoes} com erro`}>{errosIntegracoes}</span>
             )}
           </Link>
         );

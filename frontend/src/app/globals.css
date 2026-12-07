@@ -31,10 +31,14 @@
     --accent-foreground: 189 81% 23%;
 
     --destructive: 4 76% 40%;
+    --destructive-solid: 4 76% 40%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 204 19% 89%;
     --input: 204 19% 89%;
+    /* Bordas de controlos (campos, seletores, botões secundários): WCAG 1.4.11 pede 3:1 contra o fundo.
+       No claro mantém-se igual a --input (decisão: o claro não muda); no escuro vale 3,4:1 sobre o cartão. */
+    --ctl: 204 19% 89%;
     --ring: 189 81% 23%;
     --radius: 0.5rem;
 
@@ -86,11 +90,14 @@
     --accent: 195 53% 15%;
     --accent-foreground: 188 56% 67%;
 
-    --destructive: 358 75% 59%;
+    --destructive: 358 80% 63%;
+    /* Fundo sólido com texto branco: 4,8:1. O --destructive (texto) é mais claro. */
+    --destructive-solid: 358 75% 50%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 201 25% 18%;
-    --input: 201 25% 18%;
+    --ctl: 206 17% 43%;
+    --input: var(--ctl);
     --ring: 188 53% 55%;
 
     /* Marca (petróleo) para texto/realces; --primary é para fundos */
@@ -124,6 +131,12 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
   * {
     @apply border-border;
   }
@@ -627,6 +640,24 @@
 .fc-evt-block--viagem .fc-evt-block__subtitle {
   color: #475569;
   font-size: 0.6rem;
+}
+
+/* Tema escuro: os chips de viagem usam os tokens (os valores acima são do claro e ficam como estão). */
+.dark .fc-evt-viagem,
+.dark .fc-evt-block--viagem {
+  border-color: hsl(var(--ctl)) !important;
+  background-color: hsl(var(--muted)) !important;
+}
+.dark .fc-evt-month--viagem {
+  background-color: hsl(var(--muted)) !important;
+  border-left-color: hsl(var(--ctl)) !important;
+  color: hsl(var(--muted-foreground)) !important;
+}
+.dark .fc-evt-month--viagem .fc-evt-month__title,
+.dark .fc-evt-block--viagem .fc-evt-block__title,
+.dark .fc-evt-block--viagem .fc-evt-block__time,
+.dark .fc-evt-block--viagem .fc-evt-block__subtitle {
+  color: hsl(var(--muted-foreground));
 }
 
 /* ==========================================================================

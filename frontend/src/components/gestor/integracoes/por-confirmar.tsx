@@ -8,7 +8,8 @@ import { ConfirmarDialog } from "@/components/ui/confirmar-dialog";
 import { adminGet, adminPost } from "@/lib/api";
 import { plural } from "@/lib/utils";
 import { emCurso, hojeLisboaISO, OPCOES_CHEGADA, ordenarPorChegada, periodoComAno, textoConfirmarBloqueio, textoLongosDeFora, ultimoDiaDoFiltro, type FiltroChegada } from "@/lib/reservas-externas";
-import { agruparFalhas, enviarEmBlocos, msgErro, nomesDistintos, textoCorte, type RespostaLote } from "./tipos";
+import { rotulosDeCasas, type CasaDaApi } from "@/lib/casas-rotulo";
+import { agruparFalhas, enviarEmBlocos, msgErro, textoCorte, type RespostaLote } from "./tipos";
 
 interface Externa {
   _id: string;
@@ -111,12 +112,22 @@ export function ReservasPorConfirmarGestor({ proprietariosComErro, disponivel, a
 
   // «Marcar como bloqueio» em vários períodos age já e não se desfaz aqui: pede confirmação (um só período decide-se logo).
   const hoje = hojeLisboaISO();
-  // Nomes das casas que se distinguem (morada curta quando o nome se repete), pelo id da casa.
+  // Todas as casas da empresa (como nos outros ecrãs do gestor): o rótulo de uma casa homónima não pode depender
+  // de só haver pendentes numa delas. Se a lista não carregar, usa as casas que estão nesta lista de pendentes.
+  const [casasDaEmpresa, setCasasDaEmpresa] = useState<CasaDaApi[] | null>(null);
+  useEffect(() => {
+    let cancelado = false;
+    adminGet<{ propriedades: CasaDaApi[] }>("/api/gestor/propriedades")
+      .then((r) => { if (!cancelado) setCasasDaEmpresa(r.propriedades ?? []); })
+      .catch(() => { if (!cancelado) setCasasDaEmpresa([]); });
+    return () => { cancelado = true; };
+  }, []);
   const nomes = useMemo(() => {
-    const m = new Map<string, { _id: string; nome: string; morada_curta?: string | null }>();
+    const m = new Map<string, CasaDaApi>();
     for (const x of lista ?? []) m.set(x.propriedade._id, x.propriedade);
-    return nomesDistintos([...m.values()]);
-  }, [lista]);
+    for (const c of casasDaEmpresa ?? []) if (c._id) m.set(c._id, { ...m.get(c._id), ...c });
+    return rotulosDeCasas([...m.values()]);
+  }, [lista, casasDaEmpresa]);
   const nomeDaCasa = (p: { _id: string; nome: string }) => nomes.get(p._id) ?? p.nome;
   const pedirBloqueio = (ids: string[]) => {
     if (ids.length <= 1) { void decidir(ids, "bloqueio"); return; }

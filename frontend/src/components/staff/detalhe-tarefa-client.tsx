@@ -36,6 +36,7 @@ import {
 import { textoEquipa } from "@/lib/equipa";
 
 import { cn, parsearDataSegura, googleMapsUrl, plural } from "@/lib/utils";
+import { seccoesVisiveis, urlItemChecklist, urlSeccaoChecklist } from "@/lib/checklist-seccoes";
 import {
   MSG_SEM_LIGACAO,
   eErroDeRede,
@@ -87,6 +88,25 @@ const tipoLabel: Record<TarefaMock["tipo"], string> = {
   manutencao: "Manutenção",
   outro: "Outro",
 };
+
+/**
+ * «Remover foto»: o alvo de toque tem 44 px (a bolinha visível tem 24 px) e sai do canto da miniatura,
+ * por isso não tapa a foto ao lado (as miniaturas têm 24 px de intervalo).
+ */
+function BotaoRemoverFoto({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="absolute -right-[22px] -top-[22px] z-10 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label="Remover foto"
+    >
+      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow">
+        <X className="h-3.5 w-3.5" />
+      </span>
+    </button>
+  );
+}
 
 function formatarMinutos(min: number) {
   if (min < 60) return `${min} min`;
@@ -140,22 +160,9 @@ export function DetalheTarefaClient({
   // Se existir e tiver pelo menos 1 item, renderiza secções em vez da
   // checklist flat. Caso contrário, cai no comportamento antigo (array de
   // strings do propriedade_id.checklist).
-  const seccoesDinamicas = (tarefa.checklist_dinamica ?? []).filter(
-    (s) => Array.isArray(s.items) && s.items.length > 0
-  );
-  const temChecklistDinamica = seccoesDinamicas.length > 0;
-
-  // Estado da checklist dinâmica — clona o snapshot para podermos fazer toggle
-  // local (optimistic) sem mutar o prop. Cada item mantém o seu concluido.
-  const [dinamica, setDinamica] = useState(() =>
-    seccoesDinamicas.map((s) => ({
-      nome: s.nome,
-      items: s.items.map((it) => ({
-        texto: it.texto,
-        concluido: jaConcluida ? true : it.concluido,
-      })),
-    }))
-  );
+  // Cada secção visível guarda `origem` (índice em checklist_dinamica): é o que o servidor espera.
+  const [dinamica, setDinamica] = useState(() => seccoesVisiveis(tarefa.checklist_dinamica, jaConcluida));
+  const temChecklistDinamica = dinamica.length > 0;
 
   // Rascunho local (notas + checklist flat) para sobreviver a falhas de rede.
   const [rascunhoInicial] = useState(() =>
@@ -219,6 +226,7 @@ export function DetalheTarefaClient({
   }, [temChecklistDinamica, dinamica, itensMarcados]);
   // Se a checklist estiver vazia, o botão fica sempre ativo (não há itens para marcar).
   const todasMarcadas = totalItens === 0 || itensConcluidos === totalItens;
+  const todasMarcadasSimples = checklist.length > 0 && itensMarcados.every(Boolean);
 
   // O texto da avaria sobrevive a fechar/reabrir e a recarregar (fotos não: RGPD).
   useEffect(() => {
@@ -263,17 +271,19 @@ export function DetalheTarefaClient({
   // Faz PATCH ao endpoint do staff passando seccaoIndex/itemIndex e atualiza
   // o estado local OTIMISTICAMENTE. Em caso de erro, reverte.
   const toggleItemDinamico = async (
-    seccaoIndex: number,
+    seccaoPos: number,
     itemIndex: number,
     novoValor: boolean
   ) => {
+    const origem = dinamica[seccaoPos]?.origem;
+    if (origem === undefined) return;
     // Snapshot do estado atual (para reverter se falhar).
     const estadoAnterior = dinamica;
 
     // Optimistic: atualiza local imediatamente.
     setDinamica((prev) =>
       prev.map((s, si) =>
-        si === seccaoIndex
+        si === seccaoPos
           ? {
               ...s,
               items: s.items.map((it, ii) =>
@@ -286,7 +296,7 @@ export function DetalheTarefaClient({
 
     try {
       await adminPatch(
-        `/api/staff/tarefas/${tarefa.id}/checklist/${seccaoIndex}/item/${itemIndex}`,
+        urlItemChecklist(tarefa.id, origem, itemIndex),
         { concluido: novoValor }
       );
       // Sucesso — mantém o estado optimistic.
@@ -304,6 +314,34 @@ export function DetalheTarefaClient({
       setTimeout(() => setErroConcluir(null), 4000);
     }
   };
+
+  // «Marcar todos» / «Desmarcar todos» de uma secção: um só pedido, ecrã atualizado já e revertido se falhar.
+  const marcarSeccao = async (seccaoPos: number, novoValor: boolean) => {
+    const origem = dinamica[seccaoPos]?.origem;
+    if (origem === undefined) return;
+    const estadoAnterior = dinamica;
+    setDinamica((prev) =>
+      prev.map((s, si) =>
+        si === seccaoPos ? { ...s, items: s.items.map((it) => ({ ...it, concluido: novoValor })) } : s
+      )
+    );
+    try {
+      await adminPatch(urlSeccaoChecklist(tarefa.id, origem), { concluido: novoValor });
+    } catch (e) {
+      setDinamica(estadoAnterior);
+      setErroConcluir(
+        eErroDeRede(e)
+          ? MSG_SEM_LIGACAO
+          : e instanceof Error
+            ? `Não foi possível atualizar a secção: ${e.message}`
+            : "Erro ao atualizar a secção da checklist."
+      );
+      setTimeout(() => setErroConcluir(null), 4000);
+    }
+  };
+
+  // Checklist simples (sem secções): só estado local e rascunho, como cada item.
+  const marcarTodosSimples = (novoValor: boolean) => setItensMarcados(checklist.map(() => novoValor));
 
   // HF19 — Abre o modal de conclusão (em vez de concluir diretamente).
   const handleConcluir = () => {
@@ -485,7 +523,7 @@ export function DetalheTarefaClient({
             <Icon className="h-6 w-6" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-semibold leading-tight">
+            <h1 className="break-words text-lg font-semibold leading-tight" title={tarefa.propriedade_nome}>
               {tarefa.propriedade_nome}
             </h1>
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -661,19 +699,33 @@ export function DetalheTarefaClient({
                   return (
                     <div key={`sec-${secIdx}`} className="space-y-1">
                       {/* Sub-header da secção */}
-                      <div className="flex items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2">
                         <div className="flex min-w-0 items-center gap-2">
                           <Folder className="h-4 w-4 shrink-0 text-brand-text" />
-                          <span className="truncate text-sm font-semibold text-foreground">
+                          <span className="break-words text-sm font-semibold text-foreground">
                             {sec.nome || "Secção"}
                           </span>
                         </div>
-                        <Badge
-                          variant={secConcluidos === secTotal ? "success" : "outline"}
-                          className="shrink-0 text-xs"
-                        >
-                          {secConcluidos}/{secTotal}
-                        </Badge>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {secTotal > 0 && !jaConcluida && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="min-h-11 px-3"
+                              onClick={() => marcarSeccao(secIdx, secConcluidos !== secTotal)}
+                              aria-label={`${secConcluidos === secTotal ? "Desmarcar todos" : "Marcar todos"}: ${sec.nome || "Secção"}`}
+                            >
+                              {secConcluidos === secTotal ? "Desmarcar todos" : "Marcar todos"}
+                            </Button>
+                          )}
+                          <Badge
+                            variant={secConcluidos === secTotal ? "success" : "outline"}
+                            className="text-xs"
+                          >
+                            {secConcluidos}/{secTotal}
+                          </Badge>
+                        </div>
                       </div>
                       {/* Items da secção */}
                       <ul className="space-y-1">
@@ -717,6 +769,20 @@ export function DetalheTarefaClient({
               </div>
             ) : (
               /* Fallback — Checklist flat antiga (array de strings). */
+              <>
+              {checklist.length > 0 && !jaConcluida && (
+                <div className="mb-2 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11 px-3"
+                    onClick={() => marcarTodosSimples(!todasMarcadasSimples)}
+                  >
+                    {todasMarcadasSimples ? "Desmarcar todos" : "Marcar todos"}
+                  </Button>
+                </div>
+              )}
               <ul className="space-y-1">
                 {checklist.map((item, index) => {
                   const checked = itensMarcados[index];
@@ -748,6 +814,7 @@ export function DetalheTarefaClient({
                   );
                 })}
               </ul>
+              </>
             )}
 
             {/* Barra de progresso visual */}
@@ -938,7 +1005,7 @@ export function DetalheTarefaClient({
         <DialogHeader>
           <div>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              <AlertTriangle className="h-5 w-5 text-amber-500 dark:text-amber-400" />
               Reportar atraso
             </DialogTitle>
             <DialogDescription>
@@ -1054,26 +1121,19 @@ export function DetalheTarefaClient({
                   Fotos (opcional)
                 </label>
                 {avariaFotos.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-6 pr-3 pt-3">
                     {avariaFotos.map((foto, idx) => (
                       <div
                         key={idx}
-                        className="relative h-20 w-20 overflow-hidden rounded-md border"
+                        className="relative h-20 w-20 rounded-md border"
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={foto}
                           alt={`Avaria ${idx + 1}`}
-                          className="h-full w-full object-cover"
+                          className="h-full w-full rounded-md object-cover"
                         />
-                        <button
-                          type="button"
-                          onClick={() => removerFoto(idx)}
-                          className="absolute right-0 top-0 rounded-bl-md bg-red-600 p-0.5 text-white hover:bg-red-700"
-                          aria-label="Remover foto"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
+                        <BotaoRemoverFoto onClick={() => removerFoto(idx)} />
                       </div>
                     ))}
                   </div>
@@ -1161,7 +1221,7 @@ export function DetalheTarefaClient({
         <DialogHeader>
           <div>
             <DialogTitle className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
               Confirmar conclusão
             </DialogTitle>
             <DialogDescription>
@@ -1175,26 +1235,19 @@ export function DetalheTarefaClient({
         <DialogContent className="space-y-4">
           {/* Preview das fotos */}
           {concluirFotos.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-6 pr-3 pt-3">
               {concluirFotos.map((foto, idx) => (
                 <div
                   key={idx}
-                  className="relative h-20 w-20 overflow-hidden rounded-md border"
+                  className="relative h-20 w-20 rounded-md border"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={foto}
                     alt={`Conclusão ${idx + 1}`}
-                    className="h-full w-full object-cover"
+                    className="h-full w-full rounded-md object-cover"
                   />
-                  <button
-                    type="button"
-                    onClick={() => removerFotoConcluir(idx)}
-                    className="absolute right-0 top-0 rounded-bl-md bg-red-600 p-0.5 text-white hover:bg-red-700"
-                    aria-label="Remover foto"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+                  <BotaoRemoverFoto onClick={() => removerFotoConcluir(idx)} />
                 </div>
               ))}
             </div>

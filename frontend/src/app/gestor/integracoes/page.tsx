@@ -71,7 +71,7 @@ function IntegracoesGestor() {
         {[{ id: "proprietarios", texto: "Por proprietário", n: resumo?.totais.erros ?? 0, leitor: (n: number) => `${n} ${n === 1 ? "ligação com erro" : "ligações com erro"}` }, { id: "confirmar", texto: "Reservas por confirmar", n: resumo?.totais.por_confirmar ?? 0, leitor: (n: number) => `${n} por confirmar` }].map((s) => (
           <button key={s.id} role="tab" type="button" aria-selected={separador === s.id} onClick={() => ir(s.id === "confirmar" ? { sep: "confirmar" } : {})}
             className={`-mb-px min-h-11 border-b-2 px-3 text-sm font-medium ${separador === s.id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-            {s.texto}{s.n > 0 && <span aria-label={s.leitor(s.n)} className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs ${s.id === "proprietarios" ? "bg-destructive text-destructive-foreground" : "bg-muted"}`}>{s.n}</span>}
+            {s.texto}{s.n > 0 && <span aria-label={s.leitor(s.n)} className={`ml-1.5 rounded-full px-1.5 py-0.5 text-xs ${s.id === "proprietarios" ? "bg-destructive-solid text-destructive-foreground" : "bg-muted"}`}>{s.n}</span>}
           </button>
         ))}
       </div>

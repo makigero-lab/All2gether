@@ -1,49 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Sun, Moon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useEscuro, usePreferenciaTema } from "@/components/tema/use-tema";
 
 /**
- * Toggle de modo escuro/claro.
- * Persiste a preferência no cookie "all2gether_theme".
- * Aplica/remove a classe "dark" no <html>.
+ * Botão sol/lua: troca entre claro e escuro (fica a escolha explícita, no cookie "all2gether_theme",
+ * partilhado com o seletor Sistema/Claro/Escuro). O tamanho por omissão é o da barra do gestor (32 px);
+ * `className` permite um alvo de 44 px nas áreas de telemóvel.
  */
-export function ThemeToggle() {
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => {
-    // Lê o cookie ao montar.
-    const match = document.cookie
-      .split("; ")
-      .find((c) => c.startsWith("all2gether_theme="));
-    const isDark = match?.split("=")[1] === "dark";
-    setDark(isDark);
-    document.documentElement.classList.toggle("dark", isDark);
-  }, []);
-
-  function toggle() {
-    const newDark = !dark;
-    setDark(newDark);
-    document.documentElement.classList.toggle("dark", newDark);
-    // Guarda no cookie (7 dias).
-    const expires = new Date(
-      Date.now() + 7 * 24 * 60 * 60 * 1000
-    ).toUTCString();
-    document.cookie = `all2gether_theme=${newDark ? "dark" : "light"}; expires=${expires}; path=/; SameSite=Strict`;
-  }
+export function ThemeToggle({ className = "h-8 w-8" }: { className?: string }) {
+  const escuro = useEscuro();
+  const { definir } = usePreferenciaTema();
+  const nome = escuro ? "Mudar para o modo claro" : "Mudar para o modo escuro";
 
   return (
     <Button
       variant="ghost"
       size="icon"
-      className="h-8 w-8 text-muted-foreground"
-      onClick={toggle}
-      aria-label={dark ? "Modo claro" : "Modo escuro"}
-      title={dark ? "Modo claro" : "Modo escuro"}
+      className={`${className} text-muted-foreground`}
+      onClick={() => definir(escuro ? "light" : "dark")}
+      aria-label={nome}
+      title={nome}
     >
-      {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      {escuro ? <Sun className="h-4 w-4" aria-hidden /> : <Moon className="h-4 w-4" aria-hidden />}
     </Button>
   );
 }

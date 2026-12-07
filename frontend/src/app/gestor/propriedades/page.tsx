@@ -935,14 +935,14 @@ export default function PropriedadesPage() {
                               p.morada === "A definir", o que mostrava o badge
                               mesmo quando a morada estruturada estava preenchida. */}
                           {(!p.morada || p.morada === "A definir") && (
-                            <Badge className="bg-amber-500/15 text-amber-700 border-amber-500/30 hover:bg-amber-500/20">
+                            <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20">
                               ⚠️ Morada por definir
                             </Badge>
                           )}
                           {/* Sem coordenadas o tempo de viagem é estimado em 30 min (não há Google Maps). */}
                           {(p.coordenadas?.lat == null || p.coordenadas?.lng == null) && (
                             <Badge
-                              className="bg-amber-500/15 text-amber-700 border-amber-500/30 hover:bg-amber-500/20"
+                              className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20"
                               title="Esta casa não conta nas distâncias. Edita a morada para a localizar."
                             >
                               Sem localização

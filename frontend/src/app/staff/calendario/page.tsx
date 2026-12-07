@@ -238,9 +238,9 @@ export default function StaffCalendarioPage() {
                   >
                     <CardContent className="flex items-center gap-3 p-4">
                       {diaHoje.ausencia.tipo === "ferias" ? (
-                        <Plane className="h-5 w-5 text-orange-600" />
+                        <Plane className="h-5 w-5 text-orange-600 dark:text-orange-400" />
                       ) : (
-                        <Sun className="h-5 w-5 text-yellow-600" />
+                        <Sun className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />
                       )}
                       <div>
                         <p className="text-sm font-medium">
@@ -369,9 +369,9 @@ export default function StaffCalendarioPage() {
                         >
                           <CardContent className="flex items-center gap-3 p-3">
                             {dia.ausencia!.tipo === "ferias" ? (
-                              <Plane className="h-4 w-4 text-orange-600" />
+                              <Plane className="h-4 w-4 text-orange-600 dark:text-orange-400" />
                             ) : (
-                              <Sun className="h-4 w-4 text-yellow-600" />
+                              <Sun className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
                             )}
                             <span className="text-sm font-medium">
                               {dia.ausencia!.tipo === "ferias" ? "Férias" : "Folga"}

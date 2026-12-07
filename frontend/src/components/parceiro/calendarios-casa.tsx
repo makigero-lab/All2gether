@@ -374,7 +374,7 @@ export function CalendariosCasas({ apiBase, casas, gestor = false }: { apiBase: 
       {!ligado && (
         <Card className="border-amber-500/60" role="status">
           <CardContent className="flex items-start gap-2 p-4 text-sm">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             A ligação a calendários externos ainda não está ativada neste sistema. Fala com o administrador.
           </CardContent>
         </Card>

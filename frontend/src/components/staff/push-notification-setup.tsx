@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Bell, Loader2, CheckCircle2, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,8 @@ export function PushNotificationSetup() {
   const [erro, setErro] = useState<string | null>(null);
   // Prompt 118 — feedback de sucesso (banner verde momentâneo).
   const [sucesso, setSucesso] = useState(false);
+  // No detalhe da tarefa o ecrã é dedicado (barra de ações em baixo): o banner não aparece aí.
+  const emDetalhe = (usePathname() || "").startsWith("/staff/tarefas");
 
   const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
@@ -50,7 +53,7 @@ export function PushNotificationSetup() {
   }, [vapidPublicKey]);
 
   // Não renderiza nada se não for para mostrar.
-  if (!mostrar) return null;
+  if (!mostrar || emDetalhe) return null;
 
   /**
    * Converte uma chave pública VAPID (base64url) para Uint8Array,
@@ -119,20 +122,21 @@ export function PushNotificationSetup() {
   }
 
   return (
-    <div className={`flex items-center gap-2 rounded-lg border p-3 text-sm transition-colors ${
+    // Fixo por cima da barra inferior: aparecer depois da verificação assíncrona não empurra a página.
+    <div role="status" className={`fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center gap-2 rounded-lg border p-3 text-sm shadow-lg transition-colors md:max-w-2xl ${
       sucesso
-        ? "border-emerald-500/50 bg-emerald-50 dark:bg-emerald-950/20"
-        : "border-primary/30 bg-primary/5"
+        ? "border-emerald-500/50 bg-emerald-50 dark:bg-emerald-950"
+        : "border-primary/30 bg-background"
     }`}>
       {sucesso ? (
-        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
       ) : (
         <Bell className="h-4 w-4 shrink-0 text-brand-text" />
       )}
-      <span className={`flex-1 ${sucesso ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}>
+      <span className={`min-w-0 flex-1 ${sucesso ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground"}`}>
         {sucesso
-          ? "✅ Notificações ativadas com sucesso! A subscrição foi guardada."
-          : "🔔 Ative as notificações para ser avisado de novas limpezas e alterações."}
+          ? "Notificações ativadas com sucesso! A subscrição foi guardada."
+          : "Ative as notificações para ser avisado de novas limpezas e alterações."}
       </span>
       {!sucesso && erro && (
         <span className="text-xs text-destructive">{erro}</span>
@@ -157,7 +161,7 @@ export function PushNotificationSetup() {
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 shrink-0"
+            className="h-11 w-11 shrink-0"
             onClick={() => setMostrar(false)}
             aria-label="Dispensar"
           >

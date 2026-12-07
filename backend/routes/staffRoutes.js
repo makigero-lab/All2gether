@@ -39,6 +39,7 @@ const {
   reportarAvaria,
   reportarAtraso,
   toggleChecklistItem,
+  toggleChecklistSeccao,
 } = require('../controllers/staffController');
 const { iniciarTarefa, naoConseguiComecar } = require('../controllers/staffInicioController');
 const { listarVagasLivres, aceitarVagaLivre } = require('../controllers/staffVagasController');
@@ -59,5 +60,7 @@ router.post('/tarefas/:id/avaria', auth, reportarAvaria);
 router.post('/tarefas/:id/atraso', auth, reportarAtraso);
 // Prompt 133 — Toggle item da checklist dinâmica
 router.patch('/tarefas/:id/checklist/:seccaoIndex/item/:itemIndex', auth, toggleChecklistItem);
+// «Marcar todos» de uma secção da checklist (lote)
+router.patch('/tarefas/:id/checklist/:seccaoIndex', auth, toggleChecklistSeccao);
 
 module.exports = router;
