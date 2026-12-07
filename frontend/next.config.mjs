@@ -15,8 +15,11 @@ const emDev = process.env.NODE_ENV !== "production";
  * (maps.googleapis.com, places.googleapis.com, maps.gstatic.com, *.google.com para mosaicos de satélite,
  * googleusercontent.com, ggpht.com, fontes do Google). script-src só leva maps.googleapis.com e maps.gstatic.com:
  * a documentação só pede *.google.com nos scripts para domínios antigos/regionais, que não usamos.
- * A documentação inclui 'unsafe-eval' no script-src do exemplo; como não diz se é obrigatório e o
- * projeto já usa script-src com 'unsafe-inline', acrescenta-se só quando a chave existe.
+ * 'unsafe-eval' com a chave (decisão 2026-12-07, MANTIDO): a documentação do Google inclui 'unsafe-eval' em todos os
+ * exemplos de script-src (estrito e com lista) mas não diz se o Maps JS o exige. Sem chave no ambiente de desenvolvimento
+ * não foi possível testar de forma empírica. O Next em produção e o next-pwa/Workbox (Service Worker) não usam eval, por
+ * isso o único motivo é o Maps. Para o retirar: pôr a chave num build de teste, abrir o autocompletar e o pino arrastável
+ * com a consola aberta e, se não houver "Refused to evaluate" (CSP), tirar `|| googleMaps` da linha do script-src.
  * Places API (New) fala com places.googleapis.com (listado explicitamente em connect-src, sem wildcards).
  * connect-src leva também fonts.googleapis.com e fonts.gstatic.com: o Service Worker (regras predefinidas
  * do next-pwa para Google Fonts) faz fetch() a esses hosts, e o fetch é regido pelo connect-src.

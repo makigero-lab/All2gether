@@ -172,10 +172,11 @@ export function AssistenteLigar({
             <>
               <label className="flex flex-col gap-1 font-medium">
                 Casa
-                <select data-autofocus={focoCasa ? "" : undefined} value={casaId} onChange={(e) => { setCasaId(e.target.value); setTeste(null); setErro(null); }} className="h-11 rounded-md border border-input bg-background px-3 text-base font-normal" aria-label="Casa">
+                <select data-autofocus={focoCasa ? "" : undefined} value={casaId} onChange={(e) => { setCasaId(e.target.value); setTeste(null); setErro(null); }} className="h-11 w-full min-w-0 truncate rounded-md border border-input bg-background px-3 text-base font-normal" aria-label="Casa">
                   <option value="">— Escolhe a casa —</option>
                   {casasLivres.map((c) => <option key={c._id} value={c._id}>{rotulos.get(c._id) ?? c.nome}</option>)}
                 </select>
+                {casaId && <span className="break-words text-xs font-normal text-muted-foreground" data-casa-escolhida>{rotulos.get(casaId)}</span>}
               </label>
               {bloqueioCasa && <p role="alert" className="flex items-start gap-2 text-destructive"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {bloqueioCasa}</p>}
 

@@ -228,7 +228,7 @@ export function ReservasPorConfirmarGestor({ proprietariosComErro, disponivel, a
         </details>
       )}
       {aConfirmarBloqueio && bloqueioT && (
-        <ConfirmarDialog aberto destrutivo titulo={bloqueioT.titulo} descricao={bloqueioT.descricao} detalhe={bloqueioT.casas} textoConfirmar={bloqueioT.confirmar}
+        <ConfirmarDialog aberto destrutivo titulo={bloqueioT.titulo} descricao={bloqueioT.descricao} itens={bloqueioT.listaCasas.nomes} itensMais={bloqueioT.listaCasas.mais} textoConfirmar={bloqueioT.confirmar}
           aoCancelar={() => setAConfirmarBloqueio(null)} aoConfirmar={() => { const ids = aConfirmarBloqueio.ids; setAConfirmarBloqueio(null); void decidir(ids, "bloqueio"); }} />
       )}
     </div>

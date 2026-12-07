@@ -174,7 +174,7 @@ export function ReservasPorConfirmar({
         )}
       </CardContent>
       {aConfirmarBloqueio && bloqueioT && (
-        <ConfirmarDialog aberto destrutivo titulo={bloqueioT.titulo} descricao={bloqueioT.descricao} detalhe={bloqueioT.casas} textoConfirmar={bloqueioT.confirmar}
+        <ConfirmarDialog aberto destrutivo titulo={bloqueioT.titulo} descricao={bloqueioT.descricao} itens={bloqueioT.listaCasas.nomes} itensMais={bloqueioT.listaCasas.mais} textoConfirmar={bloqueioT.confirmar}
           aoCancelar={() => setAConfirmarBloqueio(null)} aoConfirmar={() => { const itens = aConfirmarBloqueio; setAConfirmarBloqueio(null); void bloquearTodos(itens); }} />
       )}
     </Card>

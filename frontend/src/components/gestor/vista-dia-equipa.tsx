@@ -359,6 +359,16 @@ export function VistaDiaEquipa({
         </div>
       ) : (
         <div>
+          <ul className="vista-dia__legenda" aria-label="Legenda" data-testid="vista-dia-legenda">
+            <li>
+              <span className="vista-dia__amostra" aria-hidden="true"><i className="vista-dia__fora" /></span>
+              <span>Fora do horário (antes das {hhmm(INICIO_TRABALHO)} e depois das {hhmm(FIM_TRABALHO)})</span>
+            </li>
+            <li>
+              <span className="vista-dia__amostra" aria-hidden="true"><i className="vista-dia__viagem" /></span>
+              <span>Tempo de viagem até à casa</span>
+            </li>
+          </ul>
           <div ref={cabRef} className="vista-dia__cabs">
             <div className="vista-dia__grelha" style={{ gridTemplateColumns: modelo }}>
               <div className="vista-dia__cab vista-dia__cab--canto" />
