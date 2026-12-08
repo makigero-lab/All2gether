@@ -15,4 +15,9 @@ function responderSeConflito(res, err, mensagem = MSG_CONFLITO) {
   return true;
 }
 
-module.exports = { ehConflitoConcorrencia, responderSeConflito, MSG_CONFLITO };
+/** 409 de conflito sem passar por uma exceção (updateOne condicional que não encontrou o documento). */
+function responderConflito(res, mensagem = MSG_CONFLITO) {
+  return res.status(409).json({ erro: mensagem, codigo: 'CONFLITO_CONCORRENCIA' });
+}
+
+module.exports = { responderConflito, ehConflitoConcorrencia, responderSeConflito, MSG_CONFLITO };

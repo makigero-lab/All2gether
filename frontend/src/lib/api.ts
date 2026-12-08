@@ -174,6 +174,8 @@ export interface TarefaMock {
   // Lavandaria: a casa tem lavandaria associada? (só então se mostra «Roupa limpa»).
   tem_lavandaria?: boolean;
   roupa_entregue?: boolean;
+  // Kit de roupa limpa calculado pelo servidor (null/ausente = a limpeza não leva kit).
+  kit?: import("@/lib/kit-roupa").KitDTO | null;
   // Avarias por resolver nesta casa (reportadas noutras limpezas).
   avarias_abertas_casa?: Array<{ descricao: string; data_registo?: string | null }> | null;
 }
@@ -246,6 +248,8 @@ export interface PropriedadeDTO {
   staff_necessario_manual?: boolean;
   /** Tipologia (nº de quartos): 0 = T0, 2 = T2... null = desconhecida. */
   tipologia?: number | null;
+  /** Kit de roupa limpa: ajuste desta casa à regra geral (ausente = regra geral). */
+  kit_roupa_ajuste?: import("@/lib/kit-roupa").AjusteKitDTO | null;
   /** Casa de um cliente particular: com T2+ leva 2 pessoas por defeito. */
   cliente_particular?: boolean;
   // HF22 — Dias fixos de limpeza (0=Dom, 1=Seg, ..., 6=Sáb).

@@ -385,6 +385,55 @@ tarefaSchema.index(
   }
 );
 
+
+// Kit de roupa limpa: entrega registada (congelada). Só existe quando há entrega; sem ele o previsto
+// calcula-se na leitura (utils/kitRoupa.js). `rev` controla a concorrência (updateOne condicional).
+tarefaSchema.add({
+  kit_roupa: {
+    type: new mongoose.Schema(
+      {
+        rev: { type: Number, required: true, min: 1, validate: Number.isInteger },
+        estado: { type: String, enum: ['entregue', 'parcial'], required: true },
+        linhas: {
+          type: [
+            new mongoose.Schema(
+              {
+                peca_id: { type: String, required: true },
+                nome: { type: String, required: true, maxlength: 40 },
+                nome_plural: { type: String, required: true, maxlength: 40 },
+                previsto: { type: Number, required: true, min: 0, max: 99, validate: Number.isInteger },
+                entregue: { type: Number, required: true, min: 0, max: 99, validate: Number.isInteger },
+              },
+              { _id: false }
+            ),
+          ],
+          validate: [(a) => a.length >= 1 && a.length <= 20, 'linhas: 1 a 20'],
+        },
+        quartos: { type: Number, required: true, min: 1, max: 20 },
+        hospedes: { type: Number, required: true, min: 0, max: 99 },
+        estimado: { type: Boolean, default: false },
+        ajustado: { type: Boolean, default: false },
+        entregue_em: { type: Date, required: true },
+        entregue_por: { type: mongoose.Schema.Types.ObjectId, ref: 'Utilizador', default: null },
+        origem: { type: String, enum: ['lavandaria', 'gestor', 'migracao'], required: true },
+      },
+      { _id: false }
+    ),
+    default: undefined,
+  },
+});
+
+// Se os hóspedes aumentam depois de haver entrega registada, avisa o gestor e a lavandaria (o kit entregue não muda).
+tarefaSchema.pre('save', function marcarMudancaHospedes() {
+  this.$locals.hospedesMudaram = !this.isNew && !!this.kit_roupa && (this.isModified('hospedes') || this.isModified('detalhes_reserva.pax'));
+});
+tarefaSchema.post('save', function avisarMaisHospedes(doc) {
+  try {
+    if (!doc.$locals || !doc.$locals.hospedesMudaram) return;
+    require('../utils/kitRoupaServico').avisarSeHospedesAumentaram(doc.toObject()).catch(() => {});
+  } catch (e) { /* aviso best-effort */ }
+});
+
 const Tarefa = mongoose.model('Tarefa', tarefaSchema);
 
 // Se já existirem duplicados em produção a criação do índice falha (E11000 / IndexBuildFailed).

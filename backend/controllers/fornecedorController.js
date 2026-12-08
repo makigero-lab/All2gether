@@ -2,8 +2,8 @@
  * Fornecedor Controller — Portal da Lavandaria (FIX: portal lavandaria).
  *
  * O fornecedor (lavandaria) vê as tarefas dos próximos 7 dias de TODAS as
- * propriedades da sua empresa, e marca `roupa_entregue = true` quando entrega
- * roupa limpa numa propriedade.
+ * propriedades da sua empresa, e regista o kit de roupa limpa entregue em cada
+ * limpeza (utils/kitRoupa.js); `roupa_entregue` significa «kit completo».
  *
  * Segurança: o filtro é estritamente por `empresa_id = req.user.empresa_id`.
  * O fornecedor não vê tarefas de outras empresas (multi-tenant isolation).
@@ -12,9 +12,14 @@
 const mongoose = require('mongoose');
 const Tarefa = require('../models/Tarefa');
 const Propriedade = require('../models/Propriedade');
+const H = require('../utils/horario');
+const K = require('../utils/kitRoupa');
+const S = require('../utils/kitRoupaServico');
+const { responderConflito } = require('../utils/concorrencia');
 
 /* ------------------------------------------------------------------ */
 /* GET /api/fornecedor/tarefas — Lista tarefas dos próximos 7 dias     */
+/* (dia de Lisboa) com o kit de cada limpeza e a carrinha de hoje/amanhã */
 /* ------------------------------------------------------------------ */
 exports.listarTarefas = async (req, res) => {
   try {
@@ -24,9 +29,7 @@ exports.listarTarefas = async (req, res) => {
       return res.status(400).json({ erro: 'empresa_id em falta no token.' });
     }
 
-    // FIX (restrição lavandaria) — Passo 1: buscar as propriedades onde
-    // fornecedor_id === req.user.id. O fornecedor só vê tarefas das
-    // propriedades que lhe estão explicitamente atribuídas (não é global).
+    // O fornecedor só vê tarefas das propriedades que lhe estão explicitamente atribuídas (não é global).
     const propriedadesAtribuidas = await Propriedade.find({
       fornecedor_id: fornecedorId,
       empresa_id: empresaId,
@@ -38,36 +41,42 @@ exports.listarTarefas = async (req, res) => {
     const propriedadeIds = propriedadesAtribuidas.map((p) => p._id);
 
     if (propriedadeIds.length === 0) {
-      // Sem propriedades atribuídas → devolve lista vazia (não erro).
-      return res.status(200).json({ tarefas: [] });
+      return res.status(200).json({ tarefas: [], carrinha: null });
     }
 
-    // FIX (restrição lavandaria) — Passo 2: filtrar Tarefas para retornar
-    // apenas as cujo propriedade_id está no array de propriedades atribuídas.
-    // Tarefas dos próximos 7 dias (hoje + 7), não canceladas.
-    const inicio = new Date();
-    inicio.setUTCHours(0, 0, 0, 0); // meia-noite UTC de hoje
-    const fim = new Date(inicio);
-    fim.setUTCDate(fim.getUTCDate() + 7);
+    // Hoje e os 6 dias seguintes, pelo dia de calendário de Lisboa (não o de UTC).
+    const agora = new Date();
+    const hoje = H.hojeLisboa(agora);
+    const inicio = H.limitesDiaLisboa(hoje).ini;
+    const fim = H.limitesDiaLisboa(H.somarDiasISO(hoje, 7)).ini;
 
+    const regra = await S.carregarRegra(empresaId);
+    // Só limpezas que levam kit (mesmo critério do contador do gestor e do aviso da véspera).
     const tarefas = await Tarefa.find({
       empresa_id: empresaId,
       propriedade_id: { $in: propriedadeIds },
       data: { $gte: inicio, $lt: fim },
       estado: { $ne: 'cancelada' },
-      tipo: { $ne: 'manutencao' }, // manutenções (avarias) não levam roupa
+      ...K.filtroTipoComKit(regra, { incluirComEntrega: true }), // com entrega registada fica visível, mesmo que o tipo mude
     })
       .populate({
         path: 'propriedade_id',
-        select: 'nome morada capacidade_hospedes',
+        select: 'morada ' + S.CAMPOS_CASA,
       })
       .select(
-        'data estado tipo hospedes roupa_entregue sacos_roupa_suja propriedade_id tempo_limpeza_minutos'
+        'data estado tipo tipo_limpeza hospedes detalhes_reserva.pax roupa_entregue kit_roupa sacos_roupa_suja propriedade_id tempo_limpeza_minutos'
       )
       .sort({ data: 1 })
       .lean();
 
-    return res.status(200).json({ tarefas });
+    await S.anexarKits(tarefas, empresaId, regra);
+    for (const t of tarefas) {
+      // A lavandaria vê o resultado (kit), não quem registou nem a auditoria.
+      if (t.kit_roupa) delete t.kit_roupa.entregue_por;
+      if (t.detalhes_reserva) delete t.detalhes_reserva;
+    }
+
+    return res.status(200).json({ tarefas, carrinha: S.carrinhas(tarefas, agora) });
   } catch (err) {
     console.error('❌ fornecedor.listarTarefas:', err.message);
     return res.status(500).json({ erro: 'Erro interno do servidor.' });
@@ -75,7 +84,8 @@ exports.listarTarefas = async (req, res) => {
 };
 
 /* ------------------------------------------------------------------ */
-/* PATCH /api/fornecedor/tarefas/:id/roupa — Marca roupa_entregue     */
+/* PATCH /api/fornecedor/tarefas/:id/roupa — adaptador do contrato antigo */
+/* { roupa_entregue: true } = kit completo; false = desfazer; sem valor = alternar. */
 /* ------------------------------------------------------------------ */
 exports.marcarRoupaEntregue = async (req, res) => {
   try {
@@ -83,55 +93,22 @@ exports.marcarRoupaEntregue = async (req, res) => {
     if (!empresaId) {
       return res.status(400).json({ erro: 'empresa_id em falta no token.' });
     }
-
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({ erro: 'ID de tarefa inválido.' });
     }
-
-    const fornecedorId = req.user && req.user.id;
-
-    // SEGURANÇA: o fornecedor só pode alterar tarefas de propriedades que lhe
-    // estão atribuídas (fornecedor_id) e da sua empresa. Devolve 404 igual nos
-    // dois casos para não revelar a existência de tarefas alheias.
-    const propsPermitidas = await Propriedade.find({
-      fornecedor_id: fornecedorId,
-      empresa_id: empresaId,
-    })
-      .select('_id')
-      .lean();
-
-    const tarefa = await Tarefa.findOne({
-      _id: id,
-      empresa_id: empresaId,
-      tipo: { $ne: 'manutencao' },
-      propriedade_id: { $in: propsPermitidas.map((p) => p._id) },
+    const atual = await Tarefa.findOne({ _id: id, empresa_id: empresaId }).select('roupa_entregue kit_roupa.rev').lean();
+    if (!atual) return res.status(404).json({ erro: 'Tarefa não encontrada (ou não tens acesso a ela).' });
+    const quer = typeof req.body?.roupa_entregue === 'boolean' ? req.body.roupa_entregue : !atual.roupa_entregue;
+    const r = await S.registarEntrega({
+      tarefaId: id,
+      empresaId,
+      utilizador: req.user,
+      fornecedorId: req.user.id,
+      corpo: { acao: quer ? 'entregar' : 'desfazer', rev: (atual.kit_roupa && atual.kit_roupa.rev) || 0 },
     });
-
-    if (!tarefa) {
-      return res.status(404).json({
-        erro: 'Tarefa não encontrada (ou não tens acesso a ela).',
-      });
-    }
-
-    // Toggle: se vier `roupa_entregue` no body, usa-o; senão faz toggle.
-    const valor =
-      typeof req.body?.roupa_entregue === 'boolean'
-        ? req.body.roupa_entregue
-        : !tarefa.roupa_entregue;
-
-    tarefa.roupa_entregue = valor;
-    await tarefa.save();
-
-    return res.status(200).json({
-      mensagem: valor
-        ? 'Roupa marcada como entregue.'
-        : 'Roupa marcada como pendente.',
-      tarefa: {
-        _id: tarefa._id,
-        roupa_entregue: tarefa.roupa_entregue,
-      },
-    });
+    if (r.status === 409 && r.body.codigo === 'CONFLITO_CONCORRENCIA') return responderConflito(res, r.body.erro);
+    return res.status(r.status).json(r.body);
   } catch (err) {
     console.error('❌ fornecedor.marcarRoupaEntregue:', err.message);
     return res.status(500).json({ erro: 'Erro interno do servidor.' });

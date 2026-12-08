@@ -179,6 +179,7 @@ async function criarTarefa(req, res) {
       propriedade_id: propriedade._id,
       smoobu_reserva_id: null, // tarefa manual — sem reserva Smoobu
       origem: 'manual',
+      origem_parceiro: true, // pedido do próprio proprietário: as notas dele voltam-lhe e vão à equipa
       utilizador_id: null, // por atribuir — o gestor ou LB decide
       data: dataTarefa,
       tempo_limpeza_minutos: Number(tempo_limpeza_minutos) || propriedade.tempo_limpeza_minutos || 45,
@@ -232,7 +233,7 @@ async function listarTarefas(req, res) {
       .populate('propriedade_id', 'nome morada')
       // FIX (portal lavandaria) — Inclui hospedes (bug latente: não era enviado)
       // e os novos campos de roupa para o portal do fornecedor.
-      .select('data estado tipo observacoes hospedes tempo_limpeza_minutos origem roupa_entregue sacos_roupa_suja')
+      .select('data estado tipo observacoes origem_parceiro hospedes tempo_limpeza_minutos origem roupa_entregue sacos_roupa_suja')
       .sort({ data: -1 })
       .lean();
 

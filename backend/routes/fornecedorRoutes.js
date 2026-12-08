@@ -23,4 +23,7 @@ router.get('/tarefas', auth, isFornecedor, listarTarefas);
 // PATCH /api/fornecedor/tarefas/:id/roupa — Marca/desmarca roupa_entregue.
 router.patch('/tarefas/:id/roupa', auth, isFornecedor, marcarRoupaEntregue);
 
+// PATCH /api/fornecedor/tarefas/:id/kit — Entregar / corrigir / desfazer o kit de roupa (com `rev`).
+router.patch('/tarefas/:id/kit', auth, isFornecedor, require('../controllers/kitRoupaController').registarLavandaria);
+
 module.exports = router;

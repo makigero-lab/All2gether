@@ -267,6 +267,11 @@ function avisoForaDoHorario(dataInicio, duracaoMin) {
 }
 
 /** Formata minutos locais como 'HH:MM'. */
+/** Limites [ini, fim) em UTC do dia de calendário de Lisboa 'aaaa-mm-dd'. */
+function limitesDiaLisboa(diaISO) {
+  return { ini: utcDeMinutosLocais(diaISO, 0), fim: utcDeMinutosLocais(somarDiasISO(diaISO, 1), 0) };
+}
+
 function hhmm(min) {
   return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 }
@@ -282,6 +287,7 @@ module.exports = {
   hojeLisboa,
   somarDiasISO,
   utcDeMinutosLocais,
+  limitesDiaLisboa,
   horaPadraoDoDia,
   temHoraReal,
   dentroDaJanela,

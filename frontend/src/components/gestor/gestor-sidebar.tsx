@@ -22,6 +22,7 @@ import {
   UserRound,
   CalendarCheck,
   Plug,
+  Shirt,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -78,6 +79,8 @@ const gestorNavItems: NavItem[] = [
   { label: "Checklists", href: "/gestor/checklists", icon: ListChecks },
   // FIX (acesso direto admin) — Configurações da empresa (integracoes,
   // gerais) voltam a estar acessíveis na sidebar para admin E gestor.
+  // Kit de roupa limpa (Configurações > Kit de roupa): o gestor também o gere, por isso tem entrada própria.
+  { label: "Kit de roupa", href: "/gestor/configuracoes/kit-roupa", icon: Shirt },
   { label: "Configurações", href: "/gestor/configuracoes", icon: Settings },
   // RGPD: perfil com «Descarregar os meus dados».
   { label: "O meu perfil", href: "/gestor/perfil", icon: UserRound },
@@ -155,7 +158,11 @@ export function GestorSidebar() {
   const basePath = "/gestor";
 
   const isActive = (href: string) =>
-    href === basePath ? pathname === href : pathname.startsWith(href);
+    href === basePath
+      ? pathname === href
+      : href === "/gestor/configuracoes"
+        ? pathname.startsWith(href) && !pathname.startsWith("/gestor/configuracoes/kit-roupa")
+        : pathname.startsWith(href);
 
   const NavLinks = () => (
     <nav aria-label="Menu do gestor" className="flex flex-col gap-0.5 px-3 py-2">

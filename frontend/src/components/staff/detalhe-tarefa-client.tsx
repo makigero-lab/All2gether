@@ -70,6 +70,7 @@ import {
 } from "@/components/ui/dialog";
 import { adminPost, adminPatch } from "@/lib/api";
 import type { TarefaMock, EstadoTarefa, TipoTarefa } from "@/lib/api";
+import { KitEtiquetas, KitFaixa } from "@/components/kit-roupa/kit-faixa";
 import { DetalhesReservaCard } from "@/components/detalhes-reserva-card";
 import { useAvisos } from "@/components/ui/avisos";
 import { podeComecarLimpeza } from "@/lib/comecar-limpeza";
@@ -887,19 +888,17 @@ export function DetalheTarefaClient({
           </div>
         )}
 
-        {/* Lavandaria: só com fornecedor associado à casa. */}
-        {tarefa.tem_lavandaria && tarefa.tipo === "limpeza" && (
-          <p
-            className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-2.5 text-sm font-medium",
-              tarefa.roupa_entregue
-                ? "bg-status-conc-bg text-status-conc"
-                : "border border-amber-500/40 bg-amber-50 text-amber-900 dark:bg-amber-950/20 dark:text-amber-100"
-            )}
-          >
-            <Shirt className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Roupa limpa: {tarefa.roupa_entregue ? "entregue" : "em falta"}
-          </p>
+        {/* Lavandaria: o kit de roupa (só em casas com lavandaria e limpezas que levam kit). */}
+        {tarefa.kit && tarefa.tipo === "limpeza" && (
+          <section aria-label="Roupa limpa" className="space-y-1.5">
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+              <Shirt className="h-4 w-4" aria-hidden="true" />
+              Roupa limpa
+              <KitEtiquetas kit={tarefa.kit} />
+            </h2>
+            <KitFaixa kit={tarefa.kit} grande />
+            {tarefa.kit.nota && <p className="text-xs text-muted-foreground">Nota da casa: {tarefa.kit.nota}</p>}
+          </section>
         )}
 
         {/* Prompt 95 — Card de detalhes da reserva Smoobu (se existir). */}

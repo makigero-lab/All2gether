@@ -198,7 +198,32 @@ const propriedadeSchema = new mongoose.Schema(
     staff_necessario_manual: { type: Boolean, default: undefined },
     // Tipologia: nº de quartos (0 = T0, 2 = T2...). null = desconhecida. Nas casas do Smoobu vem do nº de quartos.
     tipologia: { type: Number, default: null, min: 0, max: 20 },
-    // Casa de um cliente particular (não alojamento local). Particular ou T2+ = 2 pessoas por defeito.
+
+    // Kit de roupa limpa: ajuste desta casa à regra geral (deltas por peça). Ausente = regra geral.
+    kit_roupa_ajuste: {
+      type: new mongoose.Schema(
+        {
+          modo: { type: String, enum: ['geral', 'ajustado'], default: 'geral' },
+          deltas: {
+            type: [
+              new mongoose.Schema(
+                {
+                  peca_id: { type: String, required: true, match: /^[a-z0-9_-]{2,24}$/ },
+                  delta: { type: Number, required: true, min: -20, max: 20, validate: Number.isInteger },
+                },
+                { _id: false }
+              ),
+            ],
+            default: [],
+            validate: [(a) => a.length <= 20 && new Set(a.map((x) => x.peca_id)).size === a.length, 'deltas: até 20, peça única'],
+          },
+          nota: { type: String, default: '', trim: true, maxlength: 300 },
+          atualizado_em: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },    // Casa de um cliente particular (não alojamento local). Particular ou T2+ = 2 pessoas por defeito.
     cliente_particular: { type: Boolean, default: false },
     // HF22 — Dias fixos de limpeza semanal (rotinas automáticas).
     // Array de números (0=Dom, 1=Seg, ..., 6=Sáb — standard JS getDay()).
