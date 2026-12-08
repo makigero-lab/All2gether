@@ -291,7 +291,7 @@ exports.minhasTarefas = async (req, res) => {
       data: { $gte: limitePassado },
       estado: { $ne: 'cancelada' },
     }, req.user.id))
-      .populate({ path: 'propriedade_id', select: 'nome morada morada_estruturada coordenadas checklist capacidade_hospedes observacoes fornecedor_id' })
+      .populate({ path: 'propriedade_id', select: 'nome morada morada_estruturada coordenadas checklist capacidade_hospedes observacoes fornecedor_id tipologia kit_roupa_ajuste' })
       .sort({ data: 1 })
       // Listagem leve: as fotos (base64) só vão no detalhe/prova.
       .select('-fotos_conclusao -avarias.fotos')
@@ -333,6 +333,8 @@ exports.minhasTarefas = async (req, res) => {
       const { morada_estruturada, ...resto } = p;
       return { ...t, propriedade_id: { ...resto, ...moradaParaApi(p) } };
     });
+    // Kit de roupa limpa (só casas com lavandaria): o resultado, não a regra nem o ajuste.
+    await require('../utils/kitRoupaServico').anexarKits(comMorada, req.user.empresa_id);
     return res.status(200).json({ tarefas: await juntarNomesEquipa(comMorada, req.user.id) });
   } catch (err) {
     console.error('❌ minhasTarefas:', err.message);
@@ -363,7 +365,7 @@ exports.minhaTarefaDetalhe = async (req, res) => {
     const tarefa = await Tarefa.findOne(comMembro({ _id: id }, req.user.id))
       // Prompt 114 — Inclui capacidade_hospedes para destaque no detalhe.
       // Prompt 133 — Inclui modelo_checklist_id e observacoes.
-      .populate({ path: 'propriedade_id', select: 'nome morada coordenadas checklist capacidade_hospedes observacoes modelo_checklist_id fornecedor_id' })
+      .populate({ path: 'propriedade_id', select: 'nome morada coordenadas checklist capacidade_hospedes observacoes modelo_checklist_id fornecedor_id tipologia kit_roupa_ajuste' })
       .lean();
 
     if (!tarefa) {
@@ -430,6 +432,7 @@ exports.minhaTarefaDetalhe = async (req, res) => {
       }
     }
 
+    await require('../utils/kitRoupaServico').anexarKits([tarefa], req.user.empresa_id);
     const [comEquipa] = await juntarNomesEquipa([tarefa], req.user.id);
     // Avarias por resolver nesta casa (reportadas noutras limpezas): aviso no detalhe.
     try {

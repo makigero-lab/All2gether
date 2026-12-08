@@ -1,5 +1,6 @@
 "use client";
 
+import { ajusteParaPedido } from "@/components/gestor/kit-roupa-casa";
 import { EditarPropriedadeDialog, TIPOLOGIAS, comRegraPessoas, type EditarPropriedadeForm } from "@/components/gestor/editar-propriedade-dialog";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Building2, Loader2, AlertCircle, RefreshCw, Power, Pencil, Trash2, CheckCircle2, ListChecks, Navigation, CalendarDays } from "lucide-react";
@@ -319,6 +320,11 @@ export default function PropriedadesPage() {
     capacidade_hospedes: "",
     // Dias fixos de limpeza (também ao editar).
     dias_fixos_limpeza: [] as number[],
+    // Kit de roupa limpa: ajuste desta casa à regra geral.
+    kit_modo: "geral" as "geral" | "ajustado",
+    kit_deltas: {} as Record<string, number>,
+    kit_nota: "",
+    kit_tocado: false,
   });
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editErro, setEditErro] = useState<string | null>(null);
@@ -445,6 +451,10 @@ export default function PropriedadesPage() {
           ? p.fornecedor_id._id
           : (p.fornecedor_id as string) ?? "",
       dias_fixos_limpeza: Array.isArray(p.dias_fixos_limpeza) ? [...p.dias_fixos_limpeza] : [],
+      kit_modo: p.kit_roupa_ajuste?.modo === "ajustado" ? "ajustado" : "geral",
+      kit_deltas: Object.fromEntries((p.kit_roupa_ajuste?.deltas ?? []).map((d) => [d.peca_id, d.delta])),
+      kit_nota: p.kit_roupa_ajuste?.nota ?? "",
+      kit_tocado: false,
     });
     setEditErro(null);
     setEditErroMorada(null);
@@ -607,6 +617,7 @@ export default function PropriedadesPage() {
             ? { capacidade_hospedes: Number(editForm.capacidade_hospedes) }
             : { capacidade_hospedes: null }),
           dias_fixos_limpeza: editForm.dias_fixos_limpeza,
+          ...(ajusteParaPedido(editForm) ? { kit_roupa_ajuste: ajusteParaPedido(editForm) } : {}),
           forcar_morada: forcarMorada || undefined,
           localizar_de_novo: opcoes?.localizarDeNovo || undefined,
           ...(editForm.escolha

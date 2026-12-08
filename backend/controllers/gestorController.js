@@ -267,9 +267,11 @@ exports.getDashboard = async (req, res) => {
     const propsComLavandaria = await Propriedade.find({ empresa_id: empresaId, fornecedor_id: { $ne: null } })
       .select('_id')
       .lean();
+    const regraKit = await require('../utils/kitRoupaServico').carregarRegra(empresaId);
     const limpezasSemRoupa = propsComLavandaria.length === 0 ? 0 : await Tarefa.countDocuments({
       empresa_id: empresaId,
-      tipo: 'limpeza',
+      // Só as limpezas que levam kit (tipos escolhidos nas Configurações); «em falta» e «em parte» contam.
+      ...require('../utils/kitRoupa').filtroTipoComKit(regraKit),
       data: { $gte: hojeInicio, $lt: amanhaInicio },
       estado: { $nin: ['cancelada', 'concluida'] },
       roupa_entregue: { $ne: true },
@@ -1307,6 +1309,7 @@ exports.atualizarPropriedade = async (req, res) => {
       capacidade_hospedes === undefined &&
       req.body?.dias_fixos_limpeza === undefined &&
       req.body?.coordenadas_manuais === undefined &&
+      req.body?.kit_roupa_ajuste === undefined &&
       req.body?.localizar_de_novo !== true &&
       fornecedor_id === undefined
     ) {
@@ -1643,6 +1646,15 @@ exports.atualizarPropriedade = async (req, res) => {
         return res.status(400).json({ erro: 'dias_fixos_limpeza deve ser uma lista de dias (0 a 6).' });
       }
       propriedade.dias_fixos_limpeza = [...new Set(d)].sort();
+    }
+
+    // Kit de roupa limpa: ajuste desta casa à regra geral (null = voltar à regra geral).
+    if (req.body && req.body.kit_roupa_ajuste !== undefined) {
+      const kitUtil = require('../utils/kitRoupa');
+      const regraKit = await require('../utils/kitRoupaServico').carregarRegra(empresaId);
+      const aj = kitUtil.validarAjuste(req.body.kit_roupa_ajuste, regraKit);
+      if (aj.erro) return res.status(400).json({ erro: aj.erro });
+      propriedade.kit_roupa_ajuste = aj.valor === null ? undefined : aj.valor;
     }
 
     // FIX (restrição lavandaria) — fornecedor_id (lavandaria atribuída).

@@ -242,6 +242,12 @@ router.get('/webhooks', auth, isGestor, getWebhooks);
 router.get('/tarefas/:id/contacto-hospede', auth, isAdmin, getContactoHospede);
 router.post('/webhooks/:id/reprocessar', auth, isGestor, reprocessarWebhook);
 
+// Kit de roupa limpa: regra geral da empresa e correção/anulação de uma entrega pelo gestor.
+const kitRoupa = require('../controllers/kitRoupaController');
+router.get('/kit-roupa', auth, isGestor, kitRoupa.obterRegra);
+router.put('/kit-roupa', auth, isGestor, kitRoupa.guardarRegra);
+router.patch('/tarefas/:id/kit', auth, isGestor, kitRoupa.registarGestor);
+
 // Configurações do Gestor (tenant local).
 
 // GET /api/gestor/configuracoes — devolve a configuração da empresa do gestor.

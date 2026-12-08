@@ -1,5 +1,6 @@
 "use client";
 
+import { KitRoupaCasa } from "@/components/gestor/kit-roupa-casa";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, ChevronRight, Loader2, Lock, MapPin, Plus } from "lucide-react";
 
@@ -37,6 +38,11 @@ export interface EditarPropriedadeForm {
   capacidade_hospedes: string;
   /** Dias fixos de limpeza (0 = domingo ... 6 = sábado). */
   dias_fixos_limpeza: number[];
+  // Kit de roupa limpa: ajuste desta casa (ver kit-roupa-casa.tsx).
+  kit_modo: "geral" | "ajustado";
+  kit_deltas: Record<string, number>;
+  kit_nota: string;
+  kit_tocado: boolean;
 }
 
 interface Opcao { _id: string; nome: string; ativo?: boolean }
@@ -686,6 +692,8 @@ export function EditarPropriedadeDialog({
                 )}
                 <p className="text-xs text-muted-foreground">Em branco, o tipo herda o tempo base e a checklist da casa. O tipo não muda preços.</p>
               </div>
+
+              <KitRoupaCasa form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} tipologia={form.tipologia} capacidade={form.capacidade_hospedes} temLavandaria={form.fornecedor_id !== ""} />
             </TabsContent>
             {erro && <p ref={erroRef} tabIndex={-1} role="alert" className="mt-3 text-sm text-destructive outline-none">{erro}</p>}
           </DialogContent>

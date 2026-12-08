@@ -4,6 +4,7 @@
  *
  *  - `detalhes_reserva.notas_hospede`: só é escrito pela integração Smoobu (smoobuController, campo `notice`);
  *    é dado pessoal do hóspede e a equipa não precisa dele (RGPD: minimização). Removido sempre.
+ *  - `entregue_por` (kit de roupa): quem registou a entrega não interessa à equipa. Removido sempre.
  *  - `observacoes` da tarefa: campo partilhado (o gestor também o escreve ao criar uma limpeza avulsa), por isso
  *    nunca vai tal e qual. Só quando a tarefa nasceu de uma reserva do proprietário (`origem_parceiro === true`,
  *    marca posta pelas reservas manuais/iCal) é entregue, com o nome `notas_proprietario`. As outras ficam de fora.
@@ -19,7 +20,7 @@ function limparParaEquipa(valor) {
   if (!valor || typeof valor !== 'object') return valor;
   const o = {};
   for (const [k, v] of Object.entries(valor)) {
-    if (k === 'notas_hospede') continue;
+    if (k === 'notas_hospede' || k === 'entregue_por') continue;
     o[k] = limparParaEquipa(v);
   }
   if (pareceTarefa(valor)) {

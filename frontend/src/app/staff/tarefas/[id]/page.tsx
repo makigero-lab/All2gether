@@ -147,6 +147,7 @@ export default function DetalheTarefaPage({
     nao_consegui_comecar: tarefa.nao_consegui_comecar ?? null,
     tem_lavandaria: !!tarefa.propriedade_id?.fornecedor_id,
     roupa_entregue: tarefa.roupa_entregue === true,
+    kit: tarefa.kit ?? null,
     avarias_abertas_casa: tarefa.avarias_abertas_casa ?? null,
   };
 

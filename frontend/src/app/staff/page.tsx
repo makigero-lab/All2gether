@@ -1,5 +1,6 @@
 "use client";
 
+import type { KitDTO } from "@/lib/kit-roupa";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -66,6 +67,7 @@ interface TarefaReal {
   inicio_origem?: "botao" | "automatico" | null;
   nao_consegui_comecar?: { motivo: string; nota?: string; em?: string } | null;
   roupa_entregue?: boolean;
+  kit?: KitDTO | null;
 }
 
 /**
@@ -97,6 +99,7 @@ function adaptarTarefa(t: TarefaReal, rotulos?: Map<string, string>) {
     nao_consegui_comecar: t.nao_consegui_comecar ?? null,
     tem_lavandaria: !!t.propriedade_id?.fornecedor_id,
     roupa_entregue: t.roupa_entregue === true,
+    kit: t.kit ?? null,
   };
 }
 

@@ -29,6 +29,7 @@ const rateLimit = require('express-rate-limit');
 
 const gestorRoutes = require('./routes/gestorRoutes');
 const respostaEquipa = require('./middleware/respostaEquipa');
+const respostaParceiro = require('./middleware/respostaParceiro');
 const adminRoutes = require('./routes/adminRoutes');
 const authRoutes = require('./routes/authRoutes');
 const ausenciaRoutes = require('./routes/ausenciaRoutes');
@@ -156,7 +157,7 @@ app.use('/api/smoobu', smoobuRoutes);
 
 // HF17 (Fase 3) — Portal de Parceiros B2B (propriedades manuais + tarefas).
 // Protegido por auth + isParceiro.
-app.use('/api/parceiro', parceiroRoutes);
+app.use('/api/parceiro', respostaParceiro, parceiroRoutes);
 
 // FIX (portal lavandaria) — Portal do Fornecedor (lavandaria).
 // Protegido por auth + isFornecedor. Vê tarefas dos próximos 7 dias e marca

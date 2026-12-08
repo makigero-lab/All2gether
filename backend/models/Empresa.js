@@ -154,4 +154,46 @@ const empresaSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+
+// Kit de roupa limpa: regra geral da empresa. Sem este subdocumento usa-se REGRA_PADRAO (utils/kitRoupa.js).
+// `versao` serve de controlo de concorrência entre gestores; os IDs das peças são estáveis e nunca reutilizados.
+const pecaKitSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, match: /^[a-z0-9_-]{2,24}$/ },
+    nome: { type: String, required: true, trim: true, minlength: 1, maxlength: 40 },
+    nome_plural: { type: String, required: true, trim: true, minlength: 1, maxlength: 40 },
+    por: { type: String, enum: ['quarto', 'hospede', 'casa'], required: true },
+    qtd: { type: Number, required: true, min: 0, max: 10, validate: Number.isInteger },
+    composicao: { type: String, default: '', trim: true, maxlength: 120 },
+    ordem: { type: Number, default: 0, min: 0, max: 99, validate: Number.isInteger },
+  },
+  { _id: false }
+);
+empresaSchema.add({
+  kit_roupa: {
+    type: new mongoose.Schema(
+      {
+        versao: { type: Number, default: 0, min: 0 },
+        hospedes_por_quarto: { type: Number, default: 2, min: 1, max: 6, validate: Number.isInteger },
+        tipos_limpeza: {
+          type: [String],
+          default: ['normal', 'preparacao', 'profunda'],
+          validate: (a) => a.every((t) => ['normal', 'intermedia', 'profunda', 'preparacao'].includes(t)),
+        },
+        pecas: {
+          type: [pecaKitSchema],
+          validate: [(a) => a.length >= 1 && a.length <= 20 && new Set(a.map((x) => x.id)).size === a.length, 'pecas: 1 a 20, ids únicos'],
+        },
+        avisar_tipologia_em_falta: { type: Boolean, default: true },
+        congelar_apos_entrega: { type: Boolean, default: true },
+        avisar_mais_hospedes: { type: Boolean, default: true },
+        atualizado_em: { type: Date, default: null },
+        atualizado_por: { type: mongoose.Schema.Types.ObjectId, ref: 'Utilizador', default: null },
+      },
+      { _id: false }
+    ),
+    default: undefined,
+  },
+});
+
 module.exports = mongoose.model('Empresa', empresaSchema);

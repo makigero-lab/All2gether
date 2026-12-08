@@ -13,7 +13,6 @@ import {
   User,
   Users,
   Navigation,
-  Shirt,
   Play,
   TriangleAlert,
 } from "lucide-react";
@@ -32,6 +31,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import type { TarefaMock, EstadoTarefa, TipoTarefa } from "@/lib/api";
+import { KitFaixa } from "@/components/kit-roupa/kit-faixa";
 import { TipoLimpezaBadge } from "@/components/tipo-limpeza-badge";
 import { podeComecarLimpeza } from "@/lib/comecar-limpeza";
 import { BotaoComecei, BotaoNaoConsegui, horaCurta } from "@/components/staff/comecar-limpeza";
@@ -235,20 +235,8 @@ export function TaskCard({ tarefa, onAtualizar, mostrarDia = false }: { tarefa: 
             </p>
           )}
 
-          {/* Lavandaria: só com fornecedor associado à casa. */}
-          {tarefa.tem_lavandaria && tarefa.tipo === "limpeza" && (
-            <p
-              className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium",
-                tarefa.roupa_entregue
-                  ? "bg-status-conc-bg text-status-conc"
-                  : "border border-amber-500/40 bg-amber-50 text-amber-900 dark:bg-amber-950/20 dark:text-amber-100"
-              )}
-            >
-              <Shirt className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              Roupa limpa: {tarefa.roupa_entregue ? "entregue" : "em falta"}
-            </p>
-          )}
+          {/* Lavandaria: o kit de roupa (só em casas com lavandaria e limpezas que levam kit). */}
+          {tarefa.kit && tarefa.tipo === "limpeza" && <KitFaixa kit={tarefa.kit} />}
 
           {emCurso && desde && (
             <p className="flex items-center gap-1.5 rounded-md bg-status-curso-bg px-2 py-1.5 text-xs font-medium text-status-curso">

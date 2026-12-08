@@ -151,7 +151,7 @@ async function executarRetencao(agora = new Date()) {
           utilizador_id: null, equipa_atribuida: [], iniciada_por: null, observacoes: '', observacoes_staff: '',
           avarias: [], fotos_conclusao: [], checklist: [], anonimizado_em: agora,
         },
-        $unset: { nao_consegui_comecar: '', detalhes_reserva: '', alerta: '', checklist_dinamica: '' },
+        $unset: { nao_consegui_comecar: '', detalhes_reserva: '', alerta: '', checklist_dinamica: '', 'kit_roupa.entregue_por': '' },
       })));
     }],
     ['auditoria', async () => {

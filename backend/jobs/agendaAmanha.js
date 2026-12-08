@@ -45,12 +45,24 @@ async function avisarLavandarias(amanhaInicio, amanhaFim) {
     .lean();
   if (comLavandaria.length === 0) return { avisados: 0 };
   const porId = new Map(comLavandaria.map((p) => [String(p._id), p]));
-  const tarefas = await Tarefa.find({
-    propriedade_id: { $in: comLavandaria.map((p) => p._id) },
-    tipo: 'limpeza',
-    data: { $gte: amanhaInicio, $lt: amanhaFim },
-    estado: { $nin: ['cancelada'] },
-  }).select('propriedade_id').lean();
+  // Só as limpezas que levam kit (tipos escolhidos na regra da empresa): mesmo critério da lista e do contador.
+  const { carregarRegra } = require('../utils/kitRoupaServico');
+  const { filtroTipoComKit } = require('../utils/kitRoupa');
+  const regras = new Map();
+  for (const p of comLavandaria) {
+    const k = String(p.empresa_id);
+    if (!regras.has(k)) regras.set(k, await carregarRegra(p.empresa_id));
+  }
+  const tarefas = [];
+  for (const [empresa, regra] of regras) {
+    tarefas.push(...(await Tarefa.find({
+      empresa_id: empresa,
+      propriedade_id: { $in: comLavandaria.filter((p) => String(p.empresa_id) === empresa).map((p) => p._id) },
+      ...filtroTipoComKit(regra),
+      data: { $gte: amanhaInicio, $lt: amanhaFim },
+      estado: { $nin: ['cancelada'] },
+    }).select('propriedade_id').lean()));
+  }
   const porFornecedor = new Map();
   for (const t of tarefas) {
     const p = porId.get(String(t.propriedade_id));
@@ -112,6 +124,13 @@ async function executarAgendaAmanha() {
       await avisarLavandarias(amanhaInicio, amanhaFim);
     } catch (e) {
       console.error('⚠️  [Agenda de Amanhã] lavandaria:', e.message);
+    }
+
+    // 1c) Casas com lavandaria, sem tipologia nem hóspedes: o kit seria um palpite, avisa o gestor.
+    try {
+      await require('../utils/kitRoupaServico').avisarTipologiaEmFalta(amanhaInicio, amanhaFim);
+    } catch (e) {
+      console.error('⚠️  [Agenda de Amanhã] tipologia do kit:', e.message);
     }
 
     // 2) Procura as Tarefas do dia seguinte com estado 'atribuida' ou

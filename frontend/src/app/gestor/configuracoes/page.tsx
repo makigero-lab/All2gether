@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  Shirt,
   Loader2,
   Save,
   Building2,
@@ -356,6 +358,14 @@ export default function ConfiguracoesPage() {
           </CardContent>
         </Card>
       )}
+
+      <Link href="/gestor/configuracoes/kit-roupa" className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-card p-4 text-sm hover:bg-muted/40">
+        <Shirt className="h-5 w-5 shrink-0 text-brand-text" aria-hidden="true" />
+        <span className="min-w-0">
+          <b className="block font-semibold">Kit de roupa</b>
+          <span className="text-muted-foreground">O que a lavandaria entrega em cada limpeza: peças, tipologia desconhecida e avisos.</span>
+        </span>
+      </Link>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Configuração da Empresa */}
