@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { lerUtilizador, fazerLogout, type Role } from "@/lib/auth";
 import { NotificationBell } from "@/components/notification-bell";
 import { MenuTema } from "@/components/tema/menu-tema";
+import { useMenuDentroDoEcra } from "@/components/ui/use-menu-dentro-do-ecra";
 
 /**
  * UserMenu — Dropdown de utilizador partilhado (FIX: header parceiro/fornecedor).
@@ -26,6 +27,7 @@ export function UserMenu() {
   const [user, setUser] = useState<{ nome: string; role: Role } | null>(null);
   const [aberto, setAberto] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const painel = useMenuDentroDoEcra(aberto);
 
   useEffect(() => {
     let cancelado = false;
@@ -83,6 +85,7 @@ export function UserMenu() {
 
       {aberto && (
         <div
+          ref={painel}
           className="absolute right-0 top-full z-50 mt-1 w-56 origin-top-right rounded-md border bg-popover p-1 shadow-md"
           role="menu"
         >

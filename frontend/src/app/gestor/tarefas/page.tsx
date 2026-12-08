@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useMenuDentroDoEcra } from "@/components/ui/use-menu-dentro-do-ecra";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { EstadoTarefaBadge } from "@/components/ui/estado-tarefa-badge";
@@ -326,6 +327,7 @@ export default function AdminTarefasPage() {
   // Menu «Ações» (telemóvel).
   const [menuAcoes, setMenuAcoes] = useState(false);
   const menuAcoesRef = useRef<HTMLDivElement>(null);
+  const menuAcoesPainelRef = useMenuDentroDoEcra(menuAcoes);
   useEffect(() => {
     if (!menuAcoes) return;
     const fora = (e: MouseEvent) => {
@@ -743,7 +745,7 @@ export default function AdminTarefasPage() {
               <ChevronDown className="h-4 w-4" aria-hidden="true" />
             </Button>
             {menuAcoes && (
-              <div role="menu" className="absolute right-0 z-40 mt-1 w-64 rounded-md border bg-popover p-1 shadow-md">
+              <div role="menu" ref={menuAcoesPainelRef} className="absolute right-0 z-40 mt-1 w-64 rounded-md border bg-popover p-1 shadow-md">
                 <button
                   type="button"
                   role="menuitem"
