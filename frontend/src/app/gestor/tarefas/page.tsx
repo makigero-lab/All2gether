@@ -19,6 +19,7 @@ import {
   UserMinus,
   Download,
   ChevronDown,
+  Shuffle,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -53,6 +54,7 @@ import {
   type Role,
 } from "@/lib/api";
 import { PaginationBar } from "@/components/admin/pagination-bar";
+import { RedistribuirDialog } from "@/components/gestor/redistribuir-dialog";
 import { DetalheTarefaModal } from "@/components/gestor/detalhe-tarefa-modal";
 import { parsearDataSegura, extrairHoraISO, plural } from "@/lib/utils";
 import { lerUtilizador } from "@/lib/auth";
@@ -608,6 +610,7 @@ export default function AdminTarefasPage() {
   // v1.64.0 (Prompt 87) — Auto-atribuição em lote (load balancer manual).
   const [autoAtribuindo, setAutoAtribuindo] = useState(false);
   const [confirmarAutoAtribuir, setConfirmarAutoAtribuir] = useState(false);
+  const [redistribuirAberto, setRedistribuirAberto] = useState(false);
 
   async function handleAutoAtribuir() {
     setAutoAtribuindo(true);
@@ -788,6 +791,16 @@ export default function AdminTarefasPage() {
                   type="button"
                   role="menuitem"
                   className="flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm hover:bg-accent disabled:opacity-50 sm:hidden"
+                  disabled={autoAtribuindo}
+                  onClick={() => { setMenuAcoes(false); setRedistribuirAberto(true); }}
+                >
+                  <Shuffle className="h-4 w-4" aria-hidden="true" />
+                  Redistribuir limpezas futuras
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm hover:bg-accent disabled:opacity-50 sm:hidden"
                   disabled={loading}
                   onClick={() => { setMenuAcoes(false); handleExportarExcel(); }}
                 >
@@ -800,6 +813,16 @@ export default function AdminTarefasPage() {
           <Button variant="outline" onClick={() => { setMostrarForm((v) => !v); setConflitoForcar(false); }}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Nova limpeza
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setRedistribuirAberto(true)}
+            disabled={autoAtribuindo}
+            title="Refaz quem limpa e a que horas, de amanhã em diante, depois de ver o que muda."
+            className="max-sm:hidden"
+          >
+            <Shuffle className="h-4 w-4" aria-hidden="true" />
+            Redistribuir limpezas futuras
           </Button>
           <Button
             onClick={() => setConfirmarAutoAtribuir(true)}
@@ -1367,6 +1390,12 @@ export default function AdminTarefasPage() {
           </Button>
         </DialogFooter>
       </Dialog>
+
+      <RedistribuirDialog
+        open={redistribuirAberto}
+        onOpenChange={setRedistribuirAberto}
+        onFeito={(msg) => { setWarningToast(msg); carregar(); }}
+      />
 
       {/* v1.64.0 (Prompt 87) — Dialog de confirmação: Auto-Atribuir Pendentes */}
       <Dialog open={confirmarAutoAtribuir} onOpenChange={setConfirmarAutoAtribuir}>

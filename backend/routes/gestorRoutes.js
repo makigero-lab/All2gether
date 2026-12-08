@@ -164,6 +164,11 @@ router.patch('/tarefas/:id/estado', auth, isGestor, atualizarEstadoTarefa);
 // Apagar tarefas futuras não concluídas (reset do calendário).
 router.delete('/tarefas/futuras', auth, isAdmin, apagarTarefasFuturas);
 
+// Redistribuir limpezas futuras: simular (não escreve) e aplicar o mesmo plano (409 se os dados mudaram).
+const redistribuir = require('../controllers/redistribuirController');
+router.post('/tarefas/redistribuir/simular', auth, isGestor, redistribuir.simularRedistribuicao);
+router.post('/tarefas/redistribuir/aplicar', auth, isGestor, redistribuir.aplicarRedistribuicao);
+
 // Auto-atribuição em lote (corre o load balancer para todas as tarefas
 // órfãs a partir de hoje).
 router.post('/tarefas/auto-atribuir', auth, isGestor, autoAtribuirTarefas);

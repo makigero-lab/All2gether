@@ -109,6 +109,8 @@ export default function DetalheTarefaPage({
   // Adapta a tarefa real para o formato esperado pelo DetalheTarefaClient.
   const tarefaAdaptada = {
     id: tarefa._id,
+    // Sem `data` o detalhe não mostra a data da limpeza nem os botões «Comecei» / «Não consegui começar».
+    data: tarefa.data,
     propriedade_nome: tarefa.propriedade_id?.nome ?? "Propriedade",
     // Hora de início no cabeçalho (antes ficava vazio ao lado do relógio).
     hora_limite: tarefa.data && temHoraReal(tarefa.data)

@@ -187,7 +187,7 @@ async function segundosViaDistanceMatrixLegada(origem, destino, apiKey) {
  * @param {Date} [dataTarefa] - data da tarefa (para otimização de custos)
  * @returns {Promise<{ minutos: number, origem: 'google_maps' | 'haversine', distanciaKm: number }>}
  */
-async function calcularTempoViagemReal(origem, destino, dataTarefa) {
+async function calcularTempoViagemReal(origem, destino, dataTarefa, opcoes = {}) {
   // Validação básica de coordenadas.
   if (
     !origem || !destino ||
@@ -232,6 +232,11 @@ async function calcularTempoViagemReal(origem, destino, dataTarefa) {
   const cached = cacheDistancias.get(chave);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return { ...cached.resultado };
+  }
+
+  // Planeamento em memória: nunca se chama o Google Maps (a redistribuição não pode esperar por rede). Sem cache, Haversine.
+  if (opcoes && opcoes.soCache) {
+    return { minutos: tempoViagemHaversine(origem, destino), origem: 'haversine', distanciaKm, semCache: true };
   }
 
   // Tenta o Google Maps: Routes API (computeRouteMatrix) primeiro; a Distance

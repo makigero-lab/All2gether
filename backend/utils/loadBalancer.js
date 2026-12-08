@@ -54,6 +54,7 @@ const { minutosLocais } = require('./horario');
 const { comMembro, EXPR_MEMBROS, retirarMembroDoc } = require('./equipaTarefa');
 
 const { distanciaHaversine } = require('./distancia');
+const dados = require('./dadosMotor');
 
 // Pesos do score (em minutos — quanto menor o score, melhor).
 // Mesmo sítio (decisão 2026-11-13): quem já está no prédio nesse dia fica com
@@ -133,13 +134,7 @@ async function temTarefaNaMesmaPropriedade(utilizadorId, propriedadeId, range) {
  */
 async function temTarefaNoMesmoSitio(utilizadorId, propriedadeId, coord, range) {
   if (!propriedadeId && !coordValida(coord)) return false;
-  const tarefas = await Tarefa.find(comMembro({
-    data: { $gte: range.start, $lt: range.end },
-    estado: { $nin: ['cancelada'] },
-  }, utilizadorId))
-    .select('propriedade_id')
-    .populate({ path: 'propriedade_id', select: 'coordenadas' })
-    .lean();
+  const tarefas = await dados.tarefasDaPessoaNoDia(utilizadorId, range);
   return tarefas.some((t) => {
     const p = t.propriedade_id;
     if (!p) return false;
@@ -169,18 +164,7 @@ async function calcularCargaSemanal(empresaId, utilizadorId, dataReferencia) {
   const inicioSemana = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), ref.getUTCDate() - diasParaSegunda));
   const fimSemana = new Date(inicioSemana.getTime() + 7 * 24 * 3600 * 1000); // próxima segunda
 
-  const res = await Tarefa.aggregate([
-    {
-      $match: {
-        empresa_id: oid(empresaId),
-        $or: [{ utilizador_id: oid(utilizadorId) }, { utilizador_id: { $ne: null }, equipa_atribuida: oid(utilizadorId) }],
-        data: { $gte: inicioSemana, $lt: fimSemana },
-        estado: { $nin: ['cancelada'] },
-      },
-    },
-    { $group: { _id: null, total: { $sum: '$tempo_limpeza_minutos' } } },
-  ]);
-  return res.length > 0 ? res[0].total : 0;
+  return dados.minutosNaSemana(empresaId, utilizadorId, inicioSemana, fimSemana);
 }
 
 /**
@@ -199,11 +183,7 @@ async function limpouPropriedadeOntem(utilizadorId, propriedadeId, dataReferenci
   const rangeOntem = obterRangeDia(ontem);
   if (!rangeOntem) return false;
 
-  const count = await Tarefa.countDocuments(comMembro({
-    propriedade_id: propriedadeId,
-    data: { $gte: rangeOntem.start, $lt: rangeOntem.end },
-    estado: { $nin: ['cancelada'] },
-  }, utilizadorId));
+  const count = await dados.contarDaPessoaNaCasaNoDia(utilizadorId, propriedadeId, rangeOntem);
   return count > 0;
 }
 
@@ -213,12 +193,7 @@ async function limpouPropriedadeOntem(utilizadorId, propriedadeId, dataReferenci
  */
 async function obterStaffDisponivel(empresaId, range, propriedadeId = null, excluirStaffIds = null) {
   // Procurar todos os Staff ativos da empresa.
-  const staff = await Utilizador.find({
-    empresa_id: empresaId,
-    role: 'staff',
-    ativo: true,
-    eliminado_em: null,
-  }).lean();
+  const staff = await dados.staffAtivos(empresaId);
 
   if (staff.length === 0) return { staff, disponiveis: [], setAusentes: new Set(), setExcluidos: null, diaSemana: range.start.getDay() };
 
@@ -236,12 +211,7 @@ async function obterStaffDisponivel(empresaId, range, propriedadeId = null, excl
   //     dia atual (v1.26.0). É uma ausência real mesmo sem aprovação — se
   //     o LB corre hoje, o staff está de facto indisponível.
   // Exclui: 'pendente' (pedido normal não confirmado), 'rejeitada', 'cancelada'.
-  const ausentes = await Ausencia.find({
-    utilizador_id: { $in: staff.map((s) => s._id) },
-    estado: { $in: ['aprovada', 'pendente_emergencia'] },
-    data_inicio: { $lt: range.end },
-    data_fim: { $gte: range.start },
-  }).distinct('utilizador_id');
+  const ausentes = await dados.ausentesNoDia(staff.map((s) => s._id), range);
 
   const setAusentes = new Set(ausentes.map(String));
 
@@ -262,9 +232,7 @@ async function obterStaffDisponivel(empresaId, range, propriedadeId = null, excl
   let setEquipaPreferencial = null;
   if (propriedadeId) {
     try {
-      const propEquip = await Propriedade.findById(propriedadeId)
-        .select('equipa_preferencial')
-        .lean();
+      const propEquip = await dados.propriedadePorId(propriedadeId, 'equipa_preferencial');
       if (propEquip?.equipa_preferencial && Array.isArray(propEquip.equipa_preferencial)) {
         setEquipaPreferencial = new Set(propEquip.equipa_preferencial.map(String));
       }
@@ -388,9 +356,7 @@ async function determinarUtilizadorAtribuido(
   // (coloca 'por_atribuir') para libertar capacidade, e tenta novamente.
   // ----------------------------------------------------------------
   if (propriedadeId) {
-    const propVIP = await Propriedade.findById(propriedadeId)
-      .select('funcionario_preferencial_id equipa_preferencial')
-      .lean();
+    const propVIP = await dados.propriedadePorId(propriedadeId, 'funcionario_preferencial_id equipa_preferencial');
 
     // FIX (equipas preferenciais) — Tenta cada membro da equipa_preferencial
     // (prioridade máxima absoluta). Se nenhum estiver disponível, faz fallback
@@ -430,21 +396,16 @@ async function determinarUtilizadorAtribuido(
         console.log(
           `⭐ VIP (equipa): ${equipaIdStr} não cabe no horário. A tentar libertar capacidade...`
         );
-        const tarefaParaLibertar = await Tarefa.findOne(comMembro({
-          empresa_id: empresaId,
-          // Só liberta uma tarefa do MESMO dia e ainda não iniciada: libertar outro
-          // dia não reduz a carga deste e libertar 'em_curso' tira trabalho a quem já está a fazê-lo.
-          data: { $gte: range.start, $lt: range.end },
-          estado: 'atribuida',
-          // Nunca liberta uma limpeza cuja hora o gestor fixou à mão.
-          data_ajustada_gestor: { $ne: true },
-        }, vip._id)).sort({ data: -1 });
+        // Só liberta uma tarefa do MESMO dia e ainda não iniciada: libertar outro
+        // dia não reduz a carga deste e libertar 'em_curso' tira trabalho a quem já está a fazê-lo.
+        // Nunca liberta uma limpeza cuja hora o gestor fixou à mão.
+        const tarefaParaLibertar = await dados.tarefaParaLibertar(empresaId, vip._id, range);
         if (!tarefaParaLibertar) continue;
 
         // Sai só o VIP; se a equipa ficar vazia a tarefa volta a 'por_atribuir'.
         const vazia = retirarMembroDoc(tarefaParaLibertar, vip._id);
         if (vazia) tarefaParaLibertar.motivo_nao_atribuicao = 'Desatribuída para libertar equipa preferencial';
-        await tarefaParaLibertar.save();
+        await dados.gravarTarefa(tarefaParaLibertar);
         console.log(
           `⭐ VIP (equipa): tarefa ${tarefaParaLibertar._id} desatribuída do VIP ${equipaIdStr} para libertar capacidade.`
         );
