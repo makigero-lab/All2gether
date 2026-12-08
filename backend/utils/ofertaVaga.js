@@ -303,6 +303,7 @@ class ErroOferta extends Error {
 }
 
 const MSG_JA_ACEITE = 'Esta limpeza já foi aceite por outra pessoa.';
+const MSG_OFERTA_FECHADA = 'Esta vaga já não está disponível: a limpeza foi reorganizada pelo gestor. Atualiza a lista.';
 
 /**
  * Aceita uma vaga oferecida. Atómico: o filtro do findOneAndUpdate compara o estado visto
@@ -321,6 +322,7 @@ async function aceitarOfertaUmaVez({ tarefaId, utilizadorId, empresaId }) {
     throw new ErroOferta(409, 'OFERTA_EXPIRADA', 'O prazo para aceitar esta limpeza terminou.');
   }
   if (!ofertaViva(t, staffNec, agora)) {
+    if (t.oferta_estado === 'fechada') throw new ErroOferta(409, 'OFERTA_FECHADA', MSG_OFERTA_FECHADA);
     throw new ErroOferta(409, t.oferta_estado === 'expirada' ? 'OFERTA_EXPIRADA' : 'JA_ACEITE', t.oferta_estado === 'expirada' ? 'O prazo para aceitar esta limpeza terminou.' : MSG_JA_ACEITE);
   }
   const dia = H.diaUTC(t.data);
@@ -355,7 +357,12 @@ async function aceitarOfertaUmaVez({ tarefaId, utilizadorId, empresaId }) {
     : { equipa_atribuida: [...membros, uid], pessoas_em_falta: faltaDepois };
   if (faltaDepois <= 0) set.oferta_estado = 'aceite';
   const atualizada = await Tarefa.findOneAndUpdate(filtro, { $set: set }, { new: true });
-  if (!atualizada) throw new ErroOferta(409, 'JA_ACEITE', MSG_JA_ACEITE);
+  if (!atualizada) {
+    // Fechada entretanto (ex.: redistribuição do gestor): não foi outra pessoa a aceitar.
+    const agoraT = await Tarefa.findById(t._id).select('oferta_estado').lean();
+    if (agoraT && agoraT.oferta_estado === 'fechada') throw new ErroOferta(409, 'OFERTA_FECHADA', MSG_OFERTA_FECHADA);
+    throw new ErroOferta(409, 'JA_ACEITE', MSG_JA_ACEITE);
+  }
 
   // Recalcula a hora com o motor de horário; fora do horário aceita-se na mesma, com aviso.
   let aviso = null;

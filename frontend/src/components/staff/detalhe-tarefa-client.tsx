@@ -72,6 +72,7 @@ import { adminPost, adminPatch } from "@/lib/api";
 import type { TarefaMock, EstadoTarefa, TipoTarefa } from "@/lib/api";
 import { DetalhesReservaCard } from "@/components/detalhes-reserva-card";
 import { useAvisos } from "@/components/ui/avisos";
+import { podeComecarLimpeza } from "@/lib/comecar-limpeza";
 import { BotaoComecei, BotaoNaoConsegui, horaCurta } from "@/components/staff/comecar-limpeza";
 
 const tipoIcon: Record<TarefaMock["tipo"], React.ComponentType<{ className?: string }>> = {
@@ -158,7 +159,8 @@ export function DetalheTarefaClient({
   const [iniciadaEm, setIniciadaEm] = useState<string | null>(tarefa.iniciada_em ?? null);
   const [inicioOrigem, setInicioOrigem] = useState<string | null>(tarefa.inicio_origem ?? null);
   const [naoConseguiAvisado, setNaoConseguiAvisado] = useState<boolean>(!!tarefa.nao_consegui_comecar);
-  const podeComecar = estadoLocal === "atribuida" && !jaConcluida;
+  // «Comecei» só no próprio dia (ou em dias passados por fechar): o servidor recusa com 400 uma limpeza de amanhã.
+  const podeComecar = !jaConcluida && podeComecarLimpeza({ estado: estadoLocal, data: tarefa.data });
 
   // Prompt 133 — Checklist dinâmica (snapshot do ModeloChecklist).
   // Se existir e tiver pelo menos 1 item, renderiza secções em vez da
@@ -908,7 +910,7 @@ export function DetalheTarefaClient({
           <div className="flex items-start gap-2 rounded-md border border-primary/30 bg-card px-3 py-2">
             <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" aria-hidden />
             <div className="min-w-0">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Notas do proprietário</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Notas da reserva</p>
               <p className="whitespace-pre-wrap break-words text-sm text-foreground">{tarefa.notas_proprietario}</p>
             </div>
           </div>

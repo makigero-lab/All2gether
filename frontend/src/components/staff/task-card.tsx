@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/card";
 import type { TarefaMock, EstadoTarefa, TipoTarefa } from "@/lib/api";
 import { TipoLimpezaBadge } from "@/components/tipo-limpeza-badge";
+import { podeComecarLimpeza } from "@/lib/comecar-limpeza";
 import { BotaoComecei, BotaoNaoConsegui, horaCurta } from "@/components/staff/comecar-limpeza";
 
 const tipoIcon: Record<TarefaMock["tipo"], React.ComponentType<{ className?: string }>> = {
@@ -99,10 +100,7 @@ export function TaskCard({ tarefa, onAtualizar, mostrarDia = false }: { tarefa: 
   const tempoViagem = Number(tarefa.tempo_viagem_minutos) || 0;
   const equipa = textoEquipa(tarefa.equipa_nomes);
   // «Comecei»: só em tarefas atribuídas, de hoje (ou de dias passados por fechar).
-  const dataTarefa = parsearDataSegura(tarefa.data ?? "");
-  const ate = new Date();
-  ate.setHours(23, 59, 59, 999);
-  const podeComecar = tarefa.estado === "atribuida" && !!dataTarefa && dataTarefa.getTime() <= ate.getTime() && !!onAtualizar;
+  const podeComecar = !!onAtualizar && podeComecarLimpeza({ estado: tarefa.estado, data: tarefa.data });
   const emCurso = tarefa.estado === "em_curso";
   const desde = horaCurta(tarefa.iniciada_em);
 

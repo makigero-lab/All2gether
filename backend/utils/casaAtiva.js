@@ -8,8 +8,7 @@
  * dados antigos (proprietário inativo com casas ativas) também ficam cobertos por esta verificação.
  */
 const mongoose = require('mongoose');
-const Propriedade = require('../models/Propriedade');
-const Utilizador = require('../models/Utilizador');
+const dados = require('./dadosMotor');
 
 const MSG_CASA_INATIVA = 'A propriedade está inativa. Reativa-a antes de criar limpezas.';
 const MSG_DONO_INATIVO = 'O proprietário desta casa está inativo. Reativa-o antes de criar limpezas.';
@@ -23,12 +22,12 @@ async function estadoDaCasa(propriedade) {
   if (!p || typeof p !== 'object' || p.ativo === undefined || p.parceiro_id === undefined) {
     const id = p && p._id ? p._id : p;
     if (!id || !mongoose.isValidObjectId(id)) return { inativa: false, motivo: null, mensagem: null }; // sem referência: nada a verificar
-    p = await Propriedade.findById(id).select('ativo parceiro_id').lean();
+    p = await dados.propriedadePorId(id, 'ativo parceiro_id');
   }
   if (!p) return { inativa: true, motivo: 'inexistente', mensagem: 'Propriedade não encontrada.' };
   if (p.ativo === false) return { inativa: true, motivo: 'casa', mensagem: MSG_CASA_INATIVA };
   if (p.parceiro_id) {
-    const dono = await Utilizador.findById(p.parceiro_id).select('ativo eliminado_em').lean();
+    const dono = await dados.utilizadorPorId(p.parceiro_id, 'ativo eliminado_em');
     if (dono && (dono.ativo === false || dono.eliminado_em)) {
       return { inativa: true, motivo: 'proprietario', mensagem: MSG_DONO_INATIVO };
     }

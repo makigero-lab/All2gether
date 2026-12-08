@@ -26,7 +26,7 @@ const mongoose = require('mongoose');
 
 const H = require('../utils/horario');
 const { foraDoHorario } = require('./reagendar-horarios');
-const { ORIGENS, reservasPorTarefa, origemDaLimpeza, fixadaPeloGestor } = require('../utils/origemLimpeza');
+const { planear: planearMotor } = require('../utils/redistribuirFuturas');
 
 const arg = (n) => process.argv.includes(n);
 const val = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
@@ -51,92 +51,8 @@ async function copiarBase(src, dst, desde) {
   return resumo;
 }
 
-const FILTRO_CAND = (desde) => ({
-  tipo: 'limpeza',
-  estado: { $in: ['atribuida', 'por_atribuir', 'nao_atribuida'] },
-  iniciada_em: null,
-  desatribuida_manual: { $ne: true },
-  data: { $gte: desde },
-});
-
-/** Plano com o motor real, na ligação por defeito do mongoose (a cópia). */
-async function planear(desde, info = {}) {
-  const Tarefa = require('../models/Tarefa');
-  const Propriedade = require('../models/Propriedade');
-  const { planearAtribuicao } = require('../utils/atribuicaoAutomatica');
-  const { idsEquipa } = require('../utils/equipaTarefa');
-
-  const todas = await Tarefa.find(FILTRO_CAND(desde)).lean();
-  // As que o gestor fixou à mão ficam como estão (e continuam a ocupar a agenda na cópia).
-  const reservas = await reservasPorTarefa(todas);
-  info.porOrigem = Object.fromEntries(ORIGENS.map((o) => [o, { total: 0, fixadas_pelo_gestor: 0, a_preencher_a_hora_fixa: 0, recalculadas: 0, mudam: 0 }]));
-  const origemDe = new Map();
-  const horaFixaDe = new Set();
-  const cands = [];
-  for (const t of todas) {
-    const reserva = reservas.get(String(t._id));
-    const o = origemDaLimpeza(t, reserva);
-    origemDe.set(String(t._id), o);
-    info.porOrigem[o].total++;
-    if (fixadaPeloGestor(t, reserva, H.temHoraReal)) {
-      info.porOrigem[o].fixadas_pelo_gestor++;
-      // Limitação: depois de receber pessoa na 1.ª passagem, esta limpeza deixa de ser candidata (o modelo não distingue
-      // pessoa posta pela automação da posta pelo gestor), pelo que a 1.ª->2.ª passagem pode ainda trocar algumas; a 3.ª = 2.ª.
-      // Fixada e sem pessoa: procura-se quem caiba à hora que o gestor pôs (a hora nunca muda).
-      if (!t.utilizador_id && !(t.equipa_atribuida && t.equipa_atribuida.length) && H.temHoraReal(t.data)) {
-        info.porOrigem[o].a_preencher_a_hora_fixa++;
-        horaFixaDe.add(String(t._id));
-        cands.push(t);
-      }
-    } else { info.porOrigem[o].recalculadas++; cands.push(t); }
-  }
-  info.origemDe = origemDe;
-  const props = new Map((await Propriedade.find({ _id: { $in: [...new Set(cands.map((t) => String(t.propriedade_id)))] } }).lean()).map((p) => [String(p._id), p]));
-  const porDia = new Map();
-  for (const t of cands) {
-    const k = `${t.empresa_id}|${dia(t.data)}`;
-    porDia.set(k, [...(porDia.get(k) || []), t]);
-  }
-  // Limpa TODAS as candidatas de uma vez, antes de planear o primeiro dia. Se cada dia só limpasse as suas, a carga
-  // semanal (e o «mesmo prédio»/rotação) de um dia contava as limpezas dos outros dias no estado em que estavam
-  // (já refeitas, ou ainda as antigas): o resultado dependia do ponto de partida e nunca convergia.
-  // Assim o plano só depende do que não muda (fixadas, em curso, ausências), e repetir dá o mesmo.
-  await Tarefa.updateMany(
-    { _id: { $in: cands.map((t) => t._id) } },
-    { $set: { utilizador_id: null, equipa_atribuida: [], pessoas_em_falta: 0, estado: 'por_atribuir', motivo_nao_atribuicao: null } }
-  );
-  const plano = [];
-  for (const k of [...porDia.keys()].sort((a, b) => a.split('|')[1].localeCompare(b.split('|')[1]))) {
-    const lista = porDia.get(k);
-    // Casas com mais pessoas primeiro; depois a hora SÓ se o gestor a fixou (as outras horas são resultado do motor
-    // numa passagem anterior e mudariam a ordem de uma passagem para a seguinte); por fim o id.
-    const horaDe = (t) => (horaFixaDe.has(String(t._id)) ? new Date(t.data).getTime() : 0);
-    lista.sort((a, b) => {
-      const sa = Number(props.get(String(a.propriedade_id))?.staff_necessario) || 1;
-      const sb = Number(props.get(String(b.propriedade_id))?.staff_necessario) || 1;
-      return sb - sa || horaDe(a) - horaDe(b) || String(a._id).localeCompare(String(b._id));
-    });
-    for (const t of lista) {
-      const prop = props.get(String(t.propriedade_id));
-      const novo = { utilizador_id: null, equipa_atribuida: [], estado: 'por_atribuir', data: t.data, tempo_viagem_minutos: 0, pessoas_em_falta: 0, motivo_nao_atribuicao: 'Propriedade não encontrada' };
-      if (prop) {
-        const p = await planearAtribuicao({ empresaId: t.empresa_id, propriedade: prop, dia: new Date(`${dia(t.data)}T00:00:00Z`), tempoLimpeza: t.tempo_limpeza_minutos || prop.tempo_limpeza_minutos || 45, ...(horaFixaDe.has(String(t._id)) ? { horaFixa: new Date(t.data), tarefaId: t._id } : {}) });
-        Object.assign(novo, {
-          utilizador_id: p.utilizador_id || null,
-          equipa_atribuida: p.equipa_atribuida || [],
-          estado: p.estado,
-          data: p.estado === 'atribuida' ? p.data : t.data,
-          tempo_viagem_minutos: p.tempo_viagem_minutos || 0,
-          pessoas_em_falta: p.faltam || 0,
-          motivo_nao_atribuicao: p.estado === 'atribuida' ? null : p.motivo_nao_atribuicao,
-        });
-      }
-      await Tarefa.updateOne({ _id: t._id }, { $set: novo });
-      plano.push({ antes: t, depois: { ...novo, equipa: idsEquipa(novo) } });
-    }
-  }
-  return plano;
-}
+/** Plano com o motor real, na ligação por defeito do mongoose (a cópia). Lógica partilhada com a aplicação (utils/redistribuirFuturas.js). */
+const planear = (desde, info = {}) => planearMotor(desde, info);
 
 /** Sobreposições e horas fora do horário nas limpezas futuras atribuídas (na ligação atual). */
 async function verificar(desde) {

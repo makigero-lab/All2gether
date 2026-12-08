@@ -12,6 +12,7 @@
  */
 
 const Tarefa = require('../models/Tarefa');
+const dados = require('./dadosMotor');
 const { comMembro } = require('./equipaTarefa');
 const { calcularTempoViagemReal } = require('./distancia');
 const H = require('./horario');
@@ -84,7 +85,7 @@ async function prepararViagens(itens, nova, dataRef) {
     if (x.propId && nova.propId && String(x.propId) === String(nova.propId)) continue;
     const k = chaveCoord(x.coord);
     if (memo.has(k)) continue;
-    const r = await calcularTempoViagemReal(
+    const r = await dados.tempoViagem(
       COORD_OK(x.coord) ? x.coord : null,
       COORD_OK(nova.coord) ? nova.coord : null,
       dataRef
@@ -108,13 +109,7 @@ async function prepararViagens(itens, nova, dataRef) {
  */
 async function carregarAgenda(utilizadorId, dia, excluirTarefaId = null) {
   const { start, end } = obterRangeDia(dia);
-  const filtro = { data: { $gte: start, $lt: end }, estado: { $nin: ['cancelada'] } };
-  if (excluirTarefaId) filtro._id = { $ne: excluirTarefaId };
-  const tarefas = await Tarefa.find(comMembro(filtro, utilizadorId))
-    .populate({ path: 'propriedade_id', select: 'coordenadas nome' })
-    .sort({ data: 1 })
-    .limit(50)
-    .lean();
+  const tarefas = await dados.agendaDaPessoa(utilizadorId, { start, end }, excluirTarefaId);
   return tarefas.map(itemDeTarefa).filter(Boolean);
 }
 
