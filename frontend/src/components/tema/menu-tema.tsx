@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, Monitor, Moon, Sun } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useMenuDentroDoEcra } from "@/components/ui/use-menu-dentro-do-ecra";
 import type { PreferenciaTema } from "@/lib/tema";
 import { useEscuro, usePreferenciaTema } from "@/components/tema/use-tema";
 
@@ -27,6 +28,7 @@ export function MenuTema({ className }: { className?: string }) {
   const botao = useRef<HTMLButtonElement>(null);
   const itens = useRef<(HTMLButtonElement | null)[]>([]);
   const idMenu = useId();
+  const painel = useMenuDentroDoEcra(aberto);
 
   // Ao abrir, o foco vai para a opção ativa.
   useEffect(() => {
@@ -97,6 +99,7 @@ export function MenuTema({ className }: { className?: string }) {
       {aberto && (
         <div
           id={idMenu}
+          ref={painel}
           role="menu"
           aria-label="Aspeto da aplicação"
           onKeyDown={aoTeclado}
