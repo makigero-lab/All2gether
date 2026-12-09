@@ -174,7 +174,7 @@ export function PerfilContent({ portalLabel }: { portalLabel: string }) {
 
           {/* Telemóvel (editável) */}
           <div className="space-y-1.5">
-            <label htmlFor="telefone" className="text-sm font-medium">Telemóvel (WhatsApp)</label>
+            <label htmlFor="telefone" className="text-sm font-medium">Telemóvel</label>
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
                 <Phone className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -192,7 +192,7 @@ export function PerfilContent({ portalLabel }: { portalLabel: string }) {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Usado para notificações WhatsApp (Daily Briefing).
+              Para a empresa te poder contactar.
             </p>
           </div>
 
