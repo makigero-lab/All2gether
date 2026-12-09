@@ -892,7 +892,7 @@ function EquipaPage() {
                     </div>
                     <div className="space-y-1.5">
                       <label htmlFor="telefone" className="text-sm font-medium">
-                        Telemóvel (WhatsApp)
+                        Telemóvel
                       </label>
                       <Input
                         id="telefone"
@@ -1466,7 +1466,7 @@ function EquipaPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor="edit-telefone" className="text-sm font-medium">
-                    Telemóvel (WhatsApp)
+                    Telemóvel
                   </label>
                   <Input
                     id="edit-telefone"
