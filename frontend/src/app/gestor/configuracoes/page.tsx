@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Shirt,
+  Plug,
   Loader2,
   Save,
   Building2,
@@ -35,7 +36,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { adminGet, adminDelete, adminPost } from "@/lib/api";
-import { lerUtilizador, type Role } from "@/lib/auth";
+import { ehAdmin, lerUtilizador, type Role } from "@/lib/auth";
+import { SoAdministrador } from "@/components/gestor/so-administrador";
 import { EmpresasRgpd } from "@/components/admin/empresas-rgpd";
 
 import { plural } from "@/lib/utils";
@@ -93,6 +95,7 @@ export default function ConfiguracoesPage() {
   // FIX (ações de massa no admin) — A secção "Ações de Manutenção" só é
   // visível para role === 'admin'.
   const [userRole, setUserRole] = useState<Role | null>(null);
+  const [adminDireto, setAdminDireto] = useState(false);
   const [empresaPropriaId, setEmpresaPropriaId] = useState<string | undefined>(undefined);
 
   function showToast(tipo: "sucesso" | "erro", msg: string) {
@@ -131,7 +134,8 @@ export default function ConfiguracoesPage() {
     (async () => {
       const user = await lerUtilizador();
       if (!cancelado) {
-        setUserRole(user?.role ?? null);
+        setUserRole(ehAdmin(user) ? "admin" : user?.role ?? null);
+        setAdminDireto(user?.role === "admin");
         setEmpresaPropriaId(user?.empresa_id);
       }
     })();
@@ -322,6 +326,9 @@ export default function ConfiguracoesPage() {
     return action ?? "—";
   }
 
+  // Aberta por URL por um gestor: explica que é só do administrador (as ações do servidor também o exigem).
+  if (userRole !== null && userRole !== "admin") return <SoAdministrador titulo="Configurações" />;
+
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
@@ -358,6 +365,14 @@ export default function ConfiguracoesPage() {
           </CardContent>
         </Card>
       )}
+
+      <Link href="/gestor/configuracoes/integracoes" className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-card p-4 text-sm hover:bg-muted/40">
+        <Plug className="h-5 w-5 shrink-0 text-brand-text" aria-hidden="true" />
+        <span className="min-w-0">
+          <b className="block font-semibold">Integrações e rotinas</b>
+          <span className="text-muted-foreground">Chave e segredo do Smoobu, teste da ligação, importação de casas e rotinas automáticas.</span>
+        </span>
+      </Link>
 
       <Link href="/gestor/configuracoes/kit-roupa" className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-card p-4 text-sm hover:bg-muted/40">
         <Shirt className="h-5 w-5 shrink-0 text-brand-text" aria-hidden="true" />
@@ -517,7 +532,8 @@ export default function ConfiguracoesPage() {
             movida para a página principal de Configurações (visível para admin).
             Contém ações destrutivas em massa (Eliminar Limpezas Futuras) e
             sincronização do Smoobu. */}
-        {userRole === "admin" && <EmpresasRgpd empresaPropriaId={empresaPropriaId} />}
+        {/* Usa /api/admin/*, que o servidor só aceita ao administrador direto (não na impersonação). */}
+        {adminDireto && <EmpresasRgpd empresaPropriaId={empresaPropriaId} />}
 
         {userRole === "admin" && (
         <Card className="border-destructive/30 md:col-span-2">
@@ -542,6 +558,7 @@ export default function ConfiguracoesPage() {
                 variant="outline"
                 onClick={handleSincronizarSmoobu}
                 disabled={sincronizando}
+                className="h-auto min-h-11 max-w-full whitespace-normal text-left sm:min-h-9"
                 title="Recria as limpezas futuras a partir das reservas ativas do Smoobu."
               >
                 {sincronizando ? (

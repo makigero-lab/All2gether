@@ -96,10 +96,10 @@ describe('API: acesso e o link nunca aparece', () => {
     for (const tok of [c.tokO]) {
       expect((await request(app).get('/api/parceiro/calendarios').set(auth(tok))).body.fontes).toHaveLength(0);
       expect((await request(app).post(`/api/parceiro/calendarios/${id}/atualizar`).set(auth(tok))).status).toBe(404);
-      expect((await request(app).delete(`/api/parceiro/calendarios/${id}`).set(auth(tok))).status).toBe(403);
-      expect((await request(app).put(`/api/parceiro/calendarios/${id}`).set(auth(tok)).send({ url: urlAirbnb() })).status).toBe(403);
+      expect((await request(app).delete(`/api/parceiro/calendarios/${id}`).set(auth(tok))).status).toBe(404);
+      expect((await request(app).put(`/api/parceiro/calendarios/${id}`).set(auth(tok)).send({ url: urlAirbnb() })).status).toBe(404);
       expect((await request(app).get(`/api/parceiro/calendarios/${id}/leituras`).set(auth(tok))).status).toBe(404);
-      expect((await request(app).post('/api/parceiro/calendarios').set(auth(tok)).send({ propriedade_id: String(c.casa._id), url: urlAirbnb() })).status).toBe(403);
+      expect((await request(app).post('/api/parceiro/calendarios').set(auth(tok)).send({ propriedade_id: String(c.casa._id), url: urlAirbnb() })).status).toBe(404);
     }
     expect((await request(app).get('/api/gestor/calendarios').set(auth(outra.tokG))).body.fontes).toHaveLength(0);
     expect((await request(app).delete(`/api/gestor/calendarios/${id}`).set(auth(outra.tokG))).status).toBe(404);
@@ -188,7 +188,7 @@ describe('API: acesso e o link nunca aparece', () => {
     usar({ 'www.airbnb.pt': { status: 404, corpo: '' } });
     const e = await request(app).post('/api/gestor/calendarios/testar').set(auth(c.tokG)).send({ propriedade_id: String(c.casa._id), url: urlAirbnb() });
     expect(e.body.ok).toBe(false);
-    expect(e.body.erro).toMatch(/deixou de funcionar/);
+    expect(e.body.erro).toMatch(/não encontrou este link/);
     // limite por hora configurável (ICAL_TESTES_POR_HORA; por omissão 60): com 5, já gastámos 2
     process.env.ICAL_TESTES_POR_HORA = '5';
     for (let i = 0; i < 3; i++) expect((await request(app).post('/api/gestor/calendarios/testar').set(auth(c.tokG)).send({ propriedade_id: String(c.casa._id), url: urlAirbnb() })).status).toBe(200);

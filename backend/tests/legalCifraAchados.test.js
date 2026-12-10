@@ -27,6 +27,7 @@ const { verificarCredenciaisSmoobu } = require('../utils/verificarCredenciaisSmo
 const { executarSincronizacaoSmoobu } = require('../jobs/sincronizacaoSmoobu');
 const { processarWebhookSmoobu, testarLigacaoSmoobu } = require('../controllers/smoobuController');
 const seg = require('../utils/segredoEmpresa');
+const { comoAdmin } = require('./helpersAdmin');
 
 const hash = bcrypt.hashSync('p-de-teste-123', 4);
 const CHAVES_ENV = ['ICAL_CHAVES', 'ICAL_CHAVE_ATUAL', 'ICAL_HMAC_CHAVE', 'SMOOBU_API_KEY', 'SMOOBU_API_SECRET'];
@@ -117,7 +118,7 @@ describe('A1: chaves ICAL_* perdidas depois de cifrar', () => {
     await comCifra(g.e);
     perderChaves();
     global.fetch = jest.fn();
-    const t = await request(app).post('/api/gestor/configuracoes/integracoes/testar').set(aut(g.token)).send({});
+    const t = await request(app).post('/api/gestor/configuracoes/integracoes/testar').set(aut(await comoAdmin(g.token))).send({});
     expect(t.body).toMatchObject({ ok: false, mensagem: seg.MSG_CREDENCIAIS_ILEGIVEIS });
     expect((await testarLigacaoSmoobu(g.e._id)).mensagem).not.toMatch(/Falta a chave/);
     const p = await request(app).get('/api/gestor/smoobu/propriedades').set(aut(g.token));
@@ -236,19 +237,19 @@ describe('A1: chaves ICAL_* perdidas depois de cifrar', () => {
     const g = await gestor();
     await comCifra(g.e);
     perderChaves();
-    const so = await request(app).put('/api/gestor/configuracoes').set(aut(g.token)).send({ smoobu_api_key: 'nova-chave-654321' });
+    const so = await request(app).put('/api/gestor/configuracoes').set(aut(await comoAdmin(g.token))).send({ smoobu_api_key: 'nova-chave-654321' });
     expect(so.status).toBe(400);
     expect(so.body.erro).toMatch(/também o segredo/);
-    const so2 = await request(app).put('/api/gestor/configuracoes/integracoes').set(aut(g.token)).send({ smoobu: { api_key: 'nova-chave-654321' } });
+    const so2 = await request(app).put('/api/gestor/configuracoes/integracoes').set(aut(await comoAdmin(g.token))).send({ smoobu: { api_key: 'nova-chave-654321' } });
     expect(so2.status).toBe(400);
     expect(so2.body.erro).toMatch(/segredo/);
-    const soSeg = await request(app).put('/api/gestor/configuracoes/integracoes').set(aut(g.token)).send({ smoobu: { api_secret: 'novo-segredo-1234' } });
+    const soSeg = await request(app).put('/api/gestor/configuracoes/integracoes').set(aut(await comoAdmin(g.token))).send({ smoobu: { api_secret: 'novo-segredo-1234' } });
     expect(soSeg.status).toBe(400);
     expect(soSeg.body.erro).toMatch(/a chave/);
     // nada mudou na BD
     expect((await bruto(g.e._id)).api_key).toMatch(/^v1:/);
 
-    const ok = await request(app).put('/api/gestor/configuracoes').set(aut(g.token)).send({ smoobu_api_key: 'nova-chave-654321', smoobu_api_secret: 'novo-segredo-1234' });
+    const ok = await request(app).put('/api/gestor/configuracoes').set(aut(await comoAdmin(g.token))).send({ smoobu_api_key: 'nova-chave-654321', smoobu_api_secret: 'novo-segredo-1234' });
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ ilegivel: false, tem_api_key: true, tem_segredo: true });
     expect(ok.body.smoobu_api_key_mascarada).toMatch(/4321$/);
@@ -256,7 +257,7 @@ describe('A1: chaves ICAL_* perdidas depois de cifrar', () => {
     const outro = await gestor();
     await comCifra(outro.e);
     perderChaves();
-    const nome = await request(app).put('/api/gestor/configuracoes').set(aut(outro.token)).send({ nome: 'Novo nome' });
+    const nome = await request(app).put('/api/gestor/configuracoes').set(aut(await comoAdmin(outro.token))).send({ nome: 'Novo nome' });
     expect(nome.status).toBe(200);
   });
 });

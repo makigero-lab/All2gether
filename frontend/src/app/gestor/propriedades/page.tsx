@@ -39,6 +39,7 @@ import {
   type ModeloChecklistDTO,
 } from "@/lib/api";
 import { lerUtilizador, type Role } from "@/lib/auth";
+import { useEhAdmin } from "@/lib/use-eh-admin";
 import { googleMapsUrl, plural } from "@/lib/utils";
 import { correspondePesquisa } from "@/lib/pesquisa";
 import { CaixaPesquisa } from "@/components/gestor/caixa-pesquisa";
@@ -77,6 +78,8 @@ function configTiposDe(p: PropriedadeDTO): ConfigTipos {
  * (header `Authorization: Bearer <token>`, ver `src/lib/api.ts`).
  */
 export default function PropriedadesPage() {
+  // «Checklist Padrão» substitui o checklist de todas as casas: só o administrador (o servidor também o exige).
+  const admin = useEhAdmin();
   const [propriedades, setPropriedades] = useState<PropriedadeDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -741,7 +744,7 @@ export default function PropriedadesPage() {
               Emergência"). Aqui mantém-se apenas o "Checklist Padrão" e o
               "Adicionar" manual. */}
           {/* Prompt 113 — Aplicar checklist padrão a todas as propriedades */}
-          <Button
+          {admin && <Button
             variant="outline"
             onClick={() => setConfirmarChecklistAberto(true)}
             disabled={checklistLoading || propriedades.length === 0}
@@ -755,7 +758,7 @@ export default function PropriedadesPage() {
             <span className="hidden sm:inline">
               {checklistLoading ? "A aplicar…" : "Checklist Padrão"}
             </span>
-          </Button>
+          </Button>}
           {/* Confirmação da ação destrutiva em massa (substitui o confirm() nativo). */}
           <Dialog open={confirmarChecklistAberto} onOpenChange={setConfirmarChecklistAberto}>
             <DialogHeader>

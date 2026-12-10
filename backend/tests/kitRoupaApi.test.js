@@ -17,6 +17,7 @@ const Notificacao = require('../models/Notificacao');
 const H = require('../utils/horario');
 const { migrarKitRoupa } = require('../scripts/migrar-kit-roupa');
 const { avisarTipologiaEmFalta } = require('../utils/kitRoupaServico');
+const { comoAdmin } = require('./helpersAdmin');
 
 const PASS = 'teste123';
 let mongod;
@@ -81,7 +82,7 @@ describe('lista da lavandaria', () => {
     const c = await cenario();
     await c.t(c.c1, { tipo_limpeza: 'intermedia' });
     const reg = (await request(app).get('/api/gestor/kit-roupa').set(auth(c.tokG))).body.regra;
-    const put = await request(app).put('/api/gestor/kit-roupa').set(auth(c.tokG)).send({ ...reg, tipos_limpeza: ['normal', 'intermedia'] });
+    const put = await request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c.tokG))).send({ ...reg, tipos_limpeza: ['normal', 'intermedia'] });
     expect(put.status).toBe(200);
     expect((await lista(c)).body.tarefas).toHaveLength(1);
   });
@@ -131,7 +132,7 @@ describe('registar entrega', () => {
     await Propriedade.updateOne({ _id: c.c1._id }, { $set: { kit_roupa_ajuste: { modo: 'ajustado', deltas: [{ peca_id: 'cama', delta: 3 }] } } });
     const reg = (await request(app).get('/api/gestor/kit-roupa').set(auth(c.tokG))).body.regra;
     reg.pecas[0].qtd = 4;
-    await request(app).put('/api/gestor/kit-roupa').set(auth(c.tokG)).send(reg);
+    await request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c.tokG))).send(reg);
     const r = await lista(c);
     expect(r.body.tarefas[0].kit).toMatchObject({ estado: 'entregue', total_previsto: 11 });
     expect(await esperar(() => Notificacao.findOne({ utilizador_id: c.g._id, mensagem: /passaram de 4 para 8/ }).lean())).toBeTruthy();
@@ -141,7 +142,7 @@ describe('registar entrega', () => {
   test('o aviso de mais hóspedes pode ser desligado nas Configurações', async () => {
     const c = await cenario();
     const reg = (await request(app).get('/api/gestor/kit-roupa').set(auth(c.tokG))).body.regra;
-    await request(app).put('/api/gestor/kit-roupa').set(auth(c.tokG)).send({ ...reg, avisar_mais_hospedes: false });
+    await request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c.tokG))).send({ ...reg, avisar_mais_hospedes: false });
     const t = await c.t(c.c1);
     await kitPatch(t._id, c.tokF1, { acao: 'entregar', rev: 0 });
     const doc = await Tarefa.findById(t._id);
@@ -223,15 +224,15 @@ describe('configurações do gestor', () => {
     expect(g.body.regra).toMatchObject({ versao: 0, gravada: false, hospedes_por_quarto: 2 });
     const corpo = { ...g.body.regra };
     corpo.pecas = [...corpo.pecas, { nome: 'Roupão', nome_plural: 'Roupões', por: 'hospede', qtd: 1 }];
-    const p = await request(app).put('/api/gestor/kit-roupa').set(auth(c.tokG)).send(corpo);
+    const p = await request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c.tokG))).send(corpo);
     expect(p.status).toBe(200);
     expect(p.body.regra.versao).toBe(1);
     expect(p.body.regra.pecas).toHaveLength(5);
     const novoId = p.body.regra.pecas[4].id;
     expect(novoId).toMatch(/^p[0-9a-f]{8}$/);
-    const velho = await request(app).put('/api/gestor/kit-roupa').set(auth(c.tokG)).send(corpo);
+    const velho = await request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c.tokG))).send(corpo);
     expect(velho.status).toBe(409);
-    expect((await request(app).put('/api/gestor/kit-roupa').set(auth(c.tokG)).send({ ...p.body.regra, hospedes_por_quarto: 9 })).status).toBe(400);
+    expect((await request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c.tokG))).send({ ...p.body.regra, hospedes_por_quarto: 9 })).status).toBe(400);
     expect((await request(app).get('/api/gestor/kit-roupa').set(auth(c.tokS))).status).toBe(403);
     expect((await request(app).put('/api/gestor/kit-roupa').set(auth(c.tokF1)).send(corpo)).status).toBe(403);
   });
@@ -281,7 +282,7 @@ describe('aviso da tipologia em falta', () => {
     const casa2 = await Propriedade.create({ nome: 'S2' + n, empresa_id: c2.e._id, ativo: true, tipologia: null, fornecedor_id: c2.f1._id });
     await c2.t(casa2, { data: dataUtcHoje(), hospedes: null });
     const reg = (await request(app).get('/api/gestor/kit-roupa').set(auth(c2.tokG))).body.regra;
-    await request(app).put('/api/gestor/kit-roupa').set(auth(c2.tokG)).send({ ...reg, avisar_tipologia_em_falta: false });
+    await request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c2.tokG))).send({ ...reg, avisar_tipologia_em_falta: false });
     await avisarTipologiaEmFalta(ini, fim);
     expect(await Notificacao.countDocuments({ utilizador_id: c2.g._id, mensagem: /Falta a tipologia/ })).toBe(0);
   });

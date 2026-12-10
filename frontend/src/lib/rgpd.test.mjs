@@ -43,8 +43,8 @@ test("agendar eliminação: exige o nome exato e um prazo de 7 a 365 dias", () =
   assert.match(empresas, /Exportar empresa/);
 });
 
-test("Equipa: ações RGPD separadas, sem apagar a própria conta nem gestores (só o admin)", () => {
+test("Equipa: ações RGPD separadas; «Apagar dados pessoais» só para o admin (incl. impersonação) e nunca a própria conta", () => {
   assert.match(equipa, /Exportar dados/);
   assert.match(equipa, /Apagar dados pessoais/);
-  assert.match(equipa, /eu\.id !== u\._id && \(u\.role !== "gestor" \|\| eu\.role === "admin"\)/);
+  assert.match(equipa, /eu && eu\.admin && eu\.id !== u\._id/);
 });

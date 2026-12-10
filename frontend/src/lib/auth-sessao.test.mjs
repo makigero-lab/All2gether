@@ -98,3 +98,11 @@ test("lerUtilizador continua a devolver o utilizador ou null", async () => {
     assert.equal(await A.lerUtilizador(), null);
   });
 });
+
+test("ehAdmin: admin direto ou sessão de suporte (impersonação); gestor normal não", () => {
+  assert.equal(A.ehAdmin({ role: "admin" }), true);
+  assert.equal(A.ehAdmin({ role: "gestor", sessao_admin: true }), true);
+  assert.equal(A.ehAdmin({ role: "gestor" }), false);
+  assert.equal(A.ehAdmin({ role: "parceiro", sessao_admin: false }), false);
+  assert.equal(A.ehAdmin(null), false);
+});

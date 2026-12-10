@@ -140,8 +140,8 @@ test("S11: as opções do seletor «Casa» usam o rótulo com o canal ligado", (
 });
 
 test("ronda 2: a página real do proprietário mostra o tempo da falha; casas homónimas não se fundem; só a barra de ações é fixa", () => {
-  assert.match(paginaCalendariosParceiro, /textoFalha\(f\)/);
-  assert.match(paginaCalendariosParceiro, /falha_desde\?: string \| null/);
+  assert.match(calendariosCasa, /textoFalha\(f\)/);
+  assert.match(calendariosCasa, /falha_desde\?: string \| null/);
   assert.match(porConfirmar, /g\.casas\.set\(x\.propriedade\._id/);
   assert.match(porConfirmar, /key=\{c\.casaId\}/);
   assert.match(matriz, /nomesDistintos\(p\.casas\)/);
@@ -155,7 +155,7 @@ test("ronda 2: a página real do proprietário mostra o tempo da falha; casas ho
 });
 
 test("ronda 3: rótulo único para casas homónimas em todos os ecrãs; botões do calendário maiores no pc", () => {
-  assert.match(paginaCalendariosParceiro, /nomesDistintos\(todas\)/);
+  assert.match(calendariosCasa, /nomesDistintos\(casas\)/);
   assert.match(porConfirmar, /Escolher a casa"\} \$\{nomes\.get\(c\.casaId\)/);
   assert.match(porConfirmar, /nomes\.get\(c\.casaId\) \?\? c\.casa/);
   const propriedades = ler("../../../app/gestor/propriedades/page.tsx");
@@ -180,4 +180,53 @@ test("Lote UX: a vista Dia do gestor tem legenda do sombreado e da viagem", () =
   assert.match(vistaDia, /data-testid="vista-dia-legenda"/);
   assert.match(vistaDia, /Fora do horário/);
   assert.match(vistaDia, /Tempo de viagem/);
+});
+
+test("2026-12-10: o proprietário liga os calendários das suas casas com o mesmo assistente (sem terceiro fluxo)", () => {
+  // a página usa o componente partilhado com o assistente; o assistente serve gestor e proprietário
+  assert.match(paginaCalendariosParceiro, /<CalendariosCasas apiBase="\/api\/parceiro" casas=\{casas\} comAssistente \/>/);
+  assert.doesNotMatch(paginaCalendariosParceiro, /Para ligar ou mudar, fala com a All2gether|Quem liga, testa, corrige e remove/);
+  assert.match(calendariosCasa, /<AssistenteLigar/);
+  assert.match(calendariosCasa, /comoProprietario/);
+  assert.match(assistente, /apiBase = "\/api\/gestor"/);
+  assert.match(assistente, /`\$\{apiBase\}\/calendarios\/testar`/);
+  assert.match(assistente, /`\$\{apiBase\}\/calendarios`/);
+  // o proprietário não decide «Aceitar» (é do gestor): sem id de fonte não há botão
+  assert.match(assistente, /fonteId: comoProprietario \? undefined/);
+  // remover mostra antes as limpezas futuras que serão canceladas; botões com 44 px no telemóvel
+  assert.match(calendariosCasa, /impacto-remocao/);
+  assert.match(calendariosCasa, /Ligar Airbnb ou Booking/);
+  assert.match(calendariosCasa, /className="min-h-11 w-full gap-2 sm:w-auto"/);
+  // contacto da All2gether e aviso dos períodos por confirmar mantêm-se
+  assert.match(calendariosCasa, /Precisas de ajuda\? Fala com a All2gether/);
+  assert.match(paginaCalendariosParceiro, /por confirmar/);
+});
+
+test("2026-12-10: ações sensíveis escondidas ao gestor no ecrã e páginas só-admin com aviso", () => {
+  const sidebar = ler("../gestor-sidebar.tsx");
+  const tarefas = ler("../../../app/gestor/tarefas/page.tsx");
+  const propriedades = ler("../../../app/gestor/propriedades/page.tsx");
+  const config = ler("../../../app/gestor/configuracoes/page.tsx");
+  const integ = ler("../../../app/gestor/configuracoes/integracoes/page.tsx");
+  const kit = ler("../../../app/gestor/configuracoes/kit-roupa/page.tsx");
+  assert.match(tarefas, /\{admin && <RedistribuirDialog/);
+  assert.equal((tarefas.match(/\{admin && <(button|Button)/g) ?? []).length, 2); // menu do telemóvel e botão do computador
+  assert.match(propriedades, /\{admin && <Button\s+variant="outline"\s+onClick=\{\(\) => setConfirmarChecklistAberto\(true\)\}/);
+  for (const p of [config, integ]) assert.match(p, /userRole !== null && userRole !== "admin"\) return <SoAdministrador/);
+  assert.match(kit, /admin === false\) return <SoAdministrador/);
+  assert.match(sidebar, /href === "\/gestor\/configuracoes\/kit-roupa" && userRole !== "admin"/);
+  // caminho visível para a página de integrações, a partir de Configurações
+  assert.match(config, /href="\/gestor\/configuracoes\/integracoes"/);
+  // sessão de suporte (admin a entrar na empresa) conta como admin no ecrã
+  assert.match(sidebar, /ehAdmin\(user\) \? "admin"/);
+});
+
+test("revisão do @Tester: ligação em validação mostra o aviso (não «A funcionar»); acordo e botões sem scroll horizontal", () => {
+  assert.match(calendariosCasa, /if \(f\.em_validacao\) \{[\s\S]{0,200}data-em-validacao/);
+  assert.match(calendariosCasa, /f\.aviso_validacao/);
+  assert.match(calendariosCasa, /\{!f\.em_validacao && <p className="text-xs text-muted-foreground">/);
+  assert.doesNotMatch(acordo, /a All2gether não pode ligar os teus calendários/);
+  assert.match(acordo, /não podes ligar os calendários das tuas casas/);
+  const integ = ler("../../../app/gestor/configuracoes/integracoes/page.tsx");
+  assert.match(integ, /onClick=\{handleSincronizar\}[\s\S]{0,120}className="h-auto min-h-11 max-w-full whitespace-normal/);
 });

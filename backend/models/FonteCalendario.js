@@ -32,6 +32,8 @@ const fonteSchema = new mongoose.Schema(
     pausada_em: Date,
     removida: { type: Boolean, default: false },
     removida_em: Date,
+    // Remoção em curso (trinco com validade): só um pedido de cada vez remove a ligação e cancela as limpezas.
+    a_remover_em: Date,
     removida_por: { type: ObjectId, ref: 'Utilizador' },
     apagar_apos: Date,
     proxima_leitura_em: Date,

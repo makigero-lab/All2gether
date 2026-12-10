@@ -63,11 +63,11 @@ type Erro = { texto: string; codigo?: string };
 /**
  * Assistente «Ligar»: escolhe a casa e o canal, mostra os passos do canal, recebe o link, testa logo
  * quando o gestor carrega em «Testar ligação» (colar o link ou trocar de canal NÃO testa: cada teste conta no
- * limite por hora) e só liga depois de um teste bom. «Smoobu / outro sistema» está desativado («Em preparação»).
+ * limite por hora) e só liga depois de um teste bom. «Smoobu / outro sistema» está desativado («Em preparação») e só o gestor o vê.
  * O link nunca é mostrado depois de gravado.
  */
 export function AssistenteLigar({
-  proprietario, casaInicial, canalInicial, aberto, aoFechar, aoLigar,
+  proprietario, casaInicial, canalInicial, aberto, aoFechar, aoLigar, apiBase = "/api/gestor", comoProprietario = false,
 }: {
   proprietario: ProprietarioResumo;
   casaInicial?: string;
@@ -75,6 +75,10 @@ export function AssistenteLigar({
   aberto: boolean;
   aoFechar: () => void;
   aoLigar: () => void;
+  /** `/api/gestor` (omissão) ou `/api/parceiro`: o mesmo assistente serve o gestor e o proprietário. */
+  apiBase?: string;
+  /** O próprio proprietário a ligar as suas casas: textos na 2.ª pessoa e sem «Aceitar» (decisão do gestor). */
+  comoProprietario?: boolean;
 }) {
   const casasLivres = useMemo(() => proprietario.casas.filter((c) => c.ativo), [proprietario]);
   const [casaId, setCasaId] = useState(casaInicial ?? (proprietario.casas.filter((c) => c.ativo && !c.smoobu).length === 1 ? proprietario.casas.find((c) => c.ativo && !c.smoobu)!._id : ""));
@@ -98,7 +102,7 @@ export function AssistenteLigar({
     if (!casa || !url.trim()) return;
     setOcupado("testar"); setErro(null); setTeste(null);
     try {
-      const r = await adminPost<Teste>("/api/gestor/calendarios/testar", { propriedade_id: casa._id, url: url.trim() });
+      const r = await adminPost<Teste>(`${apiBase}/calendarios/testar`, { propriedade_id: casa._id, url: url.trim() });
       setTeste(r);
     } catch (e) {
       const codigo = (e as { codigo?: string })?.codigo;
@@ -110,9 +114,10 @@ export function AssistenteLigar({
     if (!casa) return;
     setOcupado("ligar"); setErro(null);
     try {
-      const r = await adminPost<RespostaLigar & { fonte?: { _id?: string } }>("/api/gestor/calendarios", { propriedade_id: casa._id, url: url.trim() });
+      const r = await adminPost<RespostaLigar & { fonte?: { _id?: string } }>(`${apiBase}/calendarios`, { propriedade_id: casa._id, url: url.trim() });
       const res = resultadoLigar(r);
-      setFeito({ tipo: res.tipo, texto: res.texto, fonteId: (r.fonte as { _id?: string } | null | undefined)?._id });
+      if (comoProprietario && res.tipo === "validacao") res.texto = `Ligado. Encontrámos ${plural(res.n ?? 0, "reserva nova", "reservas novas")} de uma vez; por segurança, a All2gether valida o calendário antes de criar as limpezas. Não tens de fazer mais nada.`;
+      setFeito({ tipo: res.tipo, texto: res.texto, fonteId: comoProprietario ? undefined : (r.fonte as { _id?: string } | null | undefined)?._id });
       setUrl(""); setTeste(null);
       aoLigar();
     } catch (e) { setErro({ texto: msgErro(e, "Não foi possível ligar o calendário."), codigo: (e as { codigo?: string })?.codigo }); }
@@ -147,8 +152,8 @@ export function AssistenteLigar({
   return (
     <Dialog open={aberto} onOpenChange={(o) => { if (!o) aoFechar(); }} ecraInteiroNoTelemovel>
       <DialogHeader>
-        <DialogTitle>Ligar um calendário a {proprietario.nome}</DialogTitle>
-        <DialogDescription>Escolhe a casa e o canal, copia o link no canal e cola-o aqui. Testamos já a ligação.</DialogDescription>
+        <DialogTitle>{comoProprietario ? "Ligar um calendário" : `Ligar um calendário a ${proprietario.nome}`}</DialogTitle>
+        <DialogDescription>{comoProprietario ? "Escolhe a casa e o canal, copia o link no Airbnb ou na Booking.com e cola-o aqui. Testamos primeiro, sem gravar nada." : "Escolhe a casa e o canal, copia o link no canal e cola-o aqui. Testamos já a ligação."}</DialogDescription>
         <DialogClose onClick={aoFechar} />
       </DialogHeader>
       <DialogContent>
@@ -193,10 +198,12 @@ export function AssistenteLigar({
                       </button>
                     );
                   })}
-                  <button type="button" disabled aria-disabled className="flex min-h-11 flex-col items-center justify-center rounded-md border border-dashed border-input px-3 text-sm text-muted-foreground opacity-70">
-                    <span className="font-medium">Smoobu / outro sistema</span>
-                    <span className="text-xs">Em preparação</span>
-                  </button>
+                  {!comoProprietario && (
+                    <button type="button" disabled aria-disabled className="flex min-h-11 flex-col items-center justify-center rounded-md border border-dashed border-input px-3 text-sm text-muted-foreground opacity-70">
+                      <span className="font-medium">Smoobu / outro sistema</span>
+                      <span className="text-xs">Em preparação</span>
+                    </button>
+                  )}
                 </div>
               </fieldset>
 
@@ -237,14 +244,14 @@ export function AssistenteLigar({
                   {teste?.ok && !canalErrado && (
                     <div role="status" className="space-y-1.5 rounded-md bg-muted/40 p-3">
                       <p className="flex items-start gap-2 font-medium"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden /> {fraseDoTeste(teste)}</p>
-                      {!!teste.por_confirmar && <p>Depois de ligar, confirmas um a um ou em lote no separador «Reservas por confirmar».</p>}
+                      {!!teste.por_confirmar && <p>{comoProprietario ? "Depois de ligar, confirmas cada período na página de reservas." : "Depois de ligar, confirmas um a um ou em lote no separador «Reservas por confirmar»."}</p>}
                       {teste.prodid_ok === false && <p className="text-amber-700 dark:text-amber-400">Atenção: este calendário não parece ser do {teste.canal_texto}.</p>}
                       {!!teste.ja_existiam && <p className="text-muted-foreground">{plural(teste.ja_existiam, "reserva já existia", "reservas já existiam")} e fica ligada, sem limpeza repetida.</p>}
                     </div>
                   )}
                 </div>
               )}
-              {casa && canalLigado && <p className="text-muted-foreground">Esta casa já tem o {canal ? PASSOS[canal].nome : "canal"} ligado. Para mudar o link, remove a ligação na matriz e volta a ligar.</p>}
+              {casa && canalLigado && <p className="text-muted-foreground">Esta casa já tem o {canal ? PASSOS[canal].nome : "canal"} ligado. {comoProprietario ? "Para mudar o link, usa «Substituir link» no cartão da casa." : "Para mudar o link, remove a ligação na matriz e volta a ligar."}</p>}
             </>
           )}
           <div ref={fimRef} aria-hidden />

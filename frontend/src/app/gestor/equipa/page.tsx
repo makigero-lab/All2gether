@@ -71,7 +71,7 @@ import { MudarEstadoProprietarioDialog } from "@/components/gestor/mudar-estado-
 import { PaginationBar } from "@/components/admin/pagination-bar";
 import { ApagarDadosDialog } from "@/components/rgpd/apagar-dados-dialog";
 import { descarregarFicheiro } from "@/lib/descarregar";
-import { lerUtilizador } from "@/lib/auth";
+import { ehAdmin, lerUtilizador } from "@/lib/auth";
 import { NOME_COR_EQUIPA, PALETA_EQUIPA, mapaCoresEquipa } from "@/lib/cores-equipa";
 import { Switch } from "@/components/ui/switch";
 import { parsearDataSegura, tarefasPorAtribuir, textoRedistribuicao, type RedistribuicaoDTO, plural } from "@/lib/utils";
@@ -294,12 +294,12 @@ function EquipaPage() {
   // Proprietário (role parceiro) a desativar/reativar: passa pelo diálogo com os números.
   const [mudarEstadoParceiro, setMudarEstadoParceiro] = useState<UtilizadorDTO | null>(null);
   const [rgpdMsg, setRgpdMsg] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
-  const [eu, setEu] = useState<{ id: string; role: string } | null>(null);
+  const [eu, setEu] = useState<{ id: string; role: string; admin: boolean } | null>(null);
   useEffect(() => {
     let cancelado = false;
     (async () => {
       const u = await lerUtilizador();
-      if (!cancelado && u) setEu({ id: u.id, role: u.role });
+      if (!cancelado && u) setEu({ id: u.id, role: u.role, admin: ehAdmin(u) });
     })();
     return () => {
       cancelado = true;
@@ -1379,8 +1379,8 @@ function EquipaPage() {
                                 >
                                   {exportandoId === u._id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                                 </Button>
-                                {/* Só quem pode: nunca a própria conta; gestores só pelo administrador */}
-                                {eu && eu.id !== u._id && (u.role !== "gestor" || eu.role === "admin") && (
+                                {/* Só o administrador (o servidor também o exige) e nunca a própria conta */}
+                                {eu && eu.admin && eu.id !== u._id && (
                                   <Button
                                     variant="ghost"
                                     size="icon"

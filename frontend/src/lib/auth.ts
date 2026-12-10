@@ -46,6 +46,13 @@ export interface UtilizadorAuth {
   empresa_id: string;
   /** Telemóvel do próprio (vem do /api/auth/me). */
   telefone?: string;
+  /** O administrador entrou na empresa por impersonação (o token leva o role do gestor): conta como admin no ecrã. */
+  sessao_admin?: boolean;
+}
+
+/** Administrador, diretamente ou numa sessão de suporte (impersonação). O servidor aplica a mesma regra (`isAdminOuSuporte`). */
+export function ehAdmin(u: Pick<UtilizadorAuth, "role" | "sessao_admin"> | null | undefined): boolean {
+  return !!u && (u.role === "admin" || u.sessao_admin === true);
 }
 
 /* ------------------------------------------------------------------ */

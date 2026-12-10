@@ -24,6 +24,7 @@ const { limparWebhookLogs } = require('../scripts/limpar-webhooklogs');
 const seg = require('../utils/segredoEmpresa');
 const { minimizarPayload } = require('../utils/minimizarPayloadWebhook');
 const { obterApiKeySmoobu } = require('../controllers/smoobuController');
+const { comoAdmin } = require('./helpersAdmin');
 
 const DIA = 86400000;
 const antes = (d) => new Date(Date.now() - d * DIA);
@@ -149,14 +150,14 @@ describe('chave Smoobu da empresa cifrada em repouso', () => {
   test('PUT /configuracoes sem chaves: grava em claro; com chaves: cifrado (chave e segredo)', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     const a = await gestor();
-    let r = await request(app).put('/api/gestor/configuracoes').set('Authorization', `Bearer ${a.token}`).send({ smoobu_api_key: CHAVE, smoobu_api_secret: SEGREDO });
+    let r = await request(app).put('/api/gestor/configuracoes').set('Authorization', `Bearer ${await comoAdmin(a.token)}`).send({ smoobu_api_key: CHAVE, smoobu_api_secret: SEGREDO });
     expect(r.status).toBe(200);
     let s = await bruto(a.e._id);
     expect(s.api_key).toBe(CHAVE);
     expect(s.api_secret).toBe(SEGREDO);
 
     ligarChaves();
-    r = await request(app).put('/api/gestor/configuracoes').set('Authorization', `Bearer ${a.token}`).send({ smoobu_api_key: CHAVE, smoobu_api_secret: SEGREDO });
+    r = await request(app).put('/api/gestor/configuracoes').set('Authorization', `Bearer ${await comoAdmin(a.token)}`).send({ smoobu_api_key: CHAVE, smoobu_api_secret: SEGREDO });
     expect(r.status).toBe(200);
     s = await bruto(a.e._id);
     expect(s.api_key).toMatch(/^v1:/);
@@ -173,7 +174,7 @@ describe('chave Smoobu da empresa cifrada em repouso', () => {
   test('PUT /configuracoes/integracoes cifra e o GET mascara sem expor', async () => {
     ligarChaves();
     const a = await gestor();
-    const put = await request(app).put('/api/gestor/configuracoes/integracoes').set('Authorization', `Bearer ${a.token}`).send({ smoobu: { api_key: CHAVE, api_secret: SEGREDO } });
+    const put = await request(app).put('/api/gestor/configuracoes/integracoes').set('Authorization', `Bearer ${await comoAdmin(a.token)}`).send({ smoobu: { api_key: CHAVE, api_secret: SEGREDO } });
     expect(put.status).toBe(200);
     const s = await bruto(a.e._id);
     expect(s.api_key).toMatch(/^v1:/);
@@ -185,7 +186,7 @@ describe('chave Smoobu da empresa cifrada em repouso', () => {
     expect(get.body.smoobu.tem_segredo).toBe(true);
     expect(get.body.smoobu.api_key_mascarada).toMatch(/3456$/);
     // limpar a chave apaga também o HMAC
-    await request(app).put('/api/gestor/configuracoes/integracoes').set('Authorization', `Bearer ${a.token}`).send({ smoobu: { api_key: '' } });
+    await request(app).put('/api/gestor/configuracoes/integracoes').set('Authorization', `Bearer ${await comoAdmin(a.token)}`).send({ smoobu: { api_key: '' } });
     const limpo = await bruto(a.e._id);
     expect(limpo.api_key).toBe('');
     expect(limpo.api_key_hmac).toBe('');
@@ -215,7 +216,7 @@ describe('chave Smoobu da empresa cifrada em repouso', () => {
   test('webhook autentica com a chave guardada cifrada (HMAC) e em claro antigo', async () => {
     ligarChaves();
     const cifrada = await gestor();
-    await request(app).put('/api/gestor/configuracoes').set('Authorization', `Bearer ${cifrada.token}`).send({ smoobu_api_key: CHAVE + 'A' });
+    await request(app).put('/api/gestor/configuracoes').set('Authorization', `Bearer ${await comoAdmin(cifrada.token)}`).send({ smoobu_api_key: CHAVE + 'A' });
     const antigo = await Empresa.create({ nome: 'A' + ++n, integracoes: { smoobu: { api_key: CHAVE + 'B', ativo: true } } });
     const log = jest.spyOn(console, 'log').mockImplementation(() => {});
     const corpo = { action: 'newReservation', data: { id: 1, arrival: '2030-01-01', departure: '2030-01-03', 'guest-name': 'Fulano' } };

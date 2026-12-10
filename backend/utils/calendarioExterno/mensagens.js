@@ -40,9 +40,11 @@ const textoMuitosNovos = (n, paraGestor) => (paraGestor
 
 /**
  * Mensagem de um erro de leitura. `canal` (texto) personaliza os erros passageiros; `paraGestor: false` usa
- * as palavras do proprietário (ele não corrige o link: gera um novo no canal e envia-o à All2gether).
+ * as palavras do proprietário (ele corrige o link: gera um novo no canal e substitui-o).
  */
-function mensagemErro(codigo, { canal = null, paraGestor = true } = {}) {
+function mensagemErro(codigo, { canal = null, paraGestor = true, primeira = false } = {}) {
+  // Link novo (ainda não ligado): não há nada para «substituir».
+  if (primeira && codigo === 'http_404_410') return 'O canal não encontrou este link. Confirma que o copiaste inteiro e do calendário certo.';
   if (eErroTemporario(codigo)) {
     const nome = canal || 'canal';
     return codigo === 'http_429'
@@ -50,7 +52,7 @@ function mensagemErro(codigo, { canal = null, paraGestor = true } = {}) {
       : `Problema temporário no ${nome}; voltamos a tentar sozinhos.`;
   }
   if (!paraGestor && codigo === 'http_404_410') {
-    return `O link deixou de funcionar. Gera um link novo no ${canal || 'canal'} e envia-o à All2gether.`;
+    return `O link deixou de funcionar. Gera um link novo no ${canal || 'canal'} e substitui-o aqui.`;
   }
   return MENSAGENS_ERRO[codigo] || MENSAGENS_ERRO.outro;
 }

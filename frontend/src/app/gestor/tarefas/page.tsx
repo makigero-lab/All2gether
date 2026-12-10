@@ -59,6 +59,7 @@ import { RedistribuirDialog } from "@/components/gestor/redistribuir-dialog";
 import { DetalheTarefaModal } from "@/components/gestor/detalhe-tarefa-modal";
 import { parsearDataSegura, extrairHoraISO, plural } from "@/lib/utils";
 import { lerUtilizador } from "@/lib/auth";
+import { useEhAdmin } from "@/lib/use-eh-admin";
 import { avisoComAcao } from "@/lib/aviso-horario";
 import { rotulosDeCasas, rotuloDaCasa, tarefaDaCasa } from "@/lib/casas-rotulo";
 import { diasDoFiltro, guardarEscolha, lerEscolhaGuardada, passaFiltroRapido, type DiaRapido } from "@/lib/filtro-dias-rapido";
@@ -182,6 +183,8 @@ function formatarDataHora(iso: string): string {
 }
 
 export default function AdminTarefasPage() {
+  // Redistribuir limpezas futuras (mexe em muitas casas de uma vez): só o administrador (o servidor também o exige).
+  const admin = useEhAdmin();
   const [tarefasBrutas, setTarefas] = useState<TarefaAdmin[]>([]);
   const [propriedades, setPropriedades] = useState<PropriedadeDTO[]>([]);
   // Rótulo único das casas (casas homónimas distinguem-se pela morada): as tarefas já trazem-no no nome da casa,
@@ -789,7 +792,7 @@ export default function AdminTarefasPage() {
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
                   Auto-atribuir pendentes
                 </button>
-                <button
+                {admin && <button
                   type="button"
                   role="menuitem"
                   className="flex min-h-11 w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-sm hover:bg-accent disabled:opacity-50 sm:hidden"
@@ -798,7 +801,7 @@ export default function AdminTarefasPage() {
                 >
                   <Shuffle className="h-4 w-4" aria-hidden="true" />
                   Redistribuir limpezas futuras
-                </button>
+                </button>}
                 <button
                   type="button"
                   role="menuitem"
@@ -816,7 +819,7 @@ export default function AdminTarefasPage() {
             <Plus className="h-4 w-4" aria-hidden="true" />
             Nova limpeza
           </Button>
-          <Button
+          {admin && <Button
             variant="outline"
             onClick={() => setRedistribuirAberto(true)}
             disabled={autoAtribuindo}
@@ -825,7 +828,7 @@ export default function AdminTarefasPage() {
           >
             <Shuffle className="h-4 w-4" aria-hidden="true" />
             Redistribuir limpezas futuras
-          </Button>
+          </Button>}
           <Button
             onClick={() => setConfirmarAutoAtribuir(true)}
             disabled={autoAtribuindo}
@@ -1393,11 +1396,11 @@ export default function AdminTarefasPage() {
         </DialogFooter>
       </Dialog>
 
-      <RedistribuirDialog
+      {admin && <RedistribuirDialog
         open={redistribuirAberto}
         onOpenChange={setRedistribuirAberto}
         onFeito={(msg) => { setWarningToast(msg); carregar(); }}
-      />
+      />}
 
       {/* v1.64.0 (Prompt 87) — Dialog de confirmação: Auto-Atribuir Pendentes */}
       <Dialog open={confirmarAutoAtribuir} onOpenChange={setConfirmarAutoAtribuir}>

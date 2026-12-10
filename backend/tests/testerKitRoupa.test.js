@@ -14,6 +14,7 @@ const H = require('../utils/horario');
 const K = require('../utils/kitRoupa');
 const S = require('../utils/kitRoupaServico');
 const { migrarKitRoupa } = require('../scripts/migrar-kit-roupa');
+const { comoAdmin } = require('./helpersAdmin');
 
 const PASS = 'teste123';
 let mongod; let n = 0;
@@ -167,7 +168,7 @@ describe('B lavandaria: isolamento e validacao', () => {
   test('kit gravavel com valores extremos (hospedes 120, tipologia 20, hpq=1 e 30 hospedes sem tipologia)', async () => {
     const c = await cen(); const t = await c.t(c.c1, { hospedes: 120 });
     const r1 = await kit(t._id, c.tokF1, { acao: 'entregar', rev: 0 }); expect([200, 400]).toContain(r1.status);
-    const reg = await regraG(c); await request(app).put('/api/gestor/kit-roupa').set(auth(c.tokG)).send({ ...reg, hospedes_por_quarto: 1 });
+    const reg = await regraG(c); await request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c.tokG))).send({ ...reg, hospedes_por_quarto: 1 });
     const casa = await Propriedade.create({ nome: 'X' + ++n, empresa_id: c.e._id, ativo: true, tipologia: null, capacidade_hospedes: null, fornecedor_id: c.f1._id });
     const t2 = await c.t(casa, { hospedes: 30 });
     const r2 = await kit(t2._id, c.tokF1, { acao: 'entregar', rev: 0 }); expect([200, 400]).toContain(r2.status);
@@ -204,7 +205,7 @@ describe('C equipa: sonda de privacidade', () => {
 });
 
 describe('D gestor: regra geral', () => {
-  const put = (c, b) => request(app).put('/api/gestor/kit-roupa').set(auth(c.tokG)).send(b);
+  const put = async (c, b) => request(app).put('/api/gestor/kit-roupa').set(auth(await comoAdmin(c.tokG))).send(b);
   test('validacao (campos invalidos nunca 200/500)', async () => {
     const c = await cen(); const r = await regraG(c); const mut = (f) => { const x = JSON.parse(JSON.stringify(r)); f(x); return x; };
     const maus = [

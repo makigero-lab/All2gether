@@ -166,6 +166,8 @@ exports.me = async (req, res) => {
         empresa_id: String(utilizador.empresa_id),
         // Só o do próprio (a rota usa o id do token).
         telefone: utilizador.telefone || '',
+        // Sessão de suporte: o administrador entrou na empresa por impersonação (o ecrã trata-o como admin).
+        ...(req.user.impersonado_por ? { sessao_admin: true } : {}),
       },
     });
   } catch (err) {

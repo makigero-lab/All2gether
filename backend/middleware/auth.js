@@ -80,6 +80,25 @@ async function utilizadorContinuaAtivo(id, { suporte = false } = {}) {
   return ok;
 }
 
+/**
+ * Sessão de suporte (impersonação): o token continua a valer 2 h, por isso confirma-se também que o ADMIN por trás
+ * (`imp`) existe, está ativo, não foi eliminado e continua a ser admin. Mesma cache curta da verificação normal.
+ */
+async function adminDaImpersonacaoAtivo(impId) {
+  if (!mongoose.isValidObjectId(impId)) return false;
+  const agora = Date.now();
+  const chaveCache = `${String(impId)}:imp`;
+  const emCache = cacheUtilizadores.get(chaveCache);
+  if (emCache && emCache.ate > agora) return emCache.ok;
+  const u = await Utilizador.findById(impId).select('ativo eliminado_em role').lean();
+  const ok = Boolean(u && u.role === 'admin' && u.ativo !== false && !u.eliminado_em);
+  if (CACHE_TTL_MS > 0) {
+    if (cacheUtilizadores.size > 5000) cacheUtilizadores.clear();
+    cacheUtilizadores.set(chaveCache, { ok, ate: agora + CACHE_TTL_MS });
+  }
+  return ok;
+}
+
 async function auth(req, res, next) {
   const token = extrairToken(req);
 
@@ -95,7 +114,7 @@ async function auth(req, res, next) {
   }
 
   try {
-    if (!(await utilizadorContinuaAtivo(payload.id, { suporte: Boolean(payload.imp) }))) {
+    if (!(await utilizadorContinuaAtivo(payload.id, { suporte: Boolean(payload.imp) })) || (payload.imp && !(await adminDaImpersonacaoAtivo(payload.imp)))) {
       return res.status(401).json({ erro: 'Sessão inválida. Inicie sessão novamente.' });
     }
   } catch (err) {

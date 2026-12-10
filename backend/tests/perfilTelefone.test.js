@@ -87,7 +87,8 @@ describe('PATCH /api/auth/me — guardar telefone', () => {
     const jwt = require('jsonwebtoken');
     const { JWT_SECRET } = require('../middleware/auth');
     const { u, e } = await criar('gestor', '900 000 020');
-    const token = jwt.sign({ id: String(u._id), role: 'gestor', empresa_id: String(e._id), imp: String(new mongoose.Types.ObjectId()) }, JWT_SECRET, { expiresIn: '1h' });
+    const adm = await Utilizador.create({ nome: 'Adm', email: `adm${Date.now()}@x.pt`, password_hash: hash, empresa_id: e._id, role: 'admin', ativo: true });
+    const token = jwt.sign({ id: String(u._id), role: 'gestor', empresa_id: String(e._id), imp: String(adm._id) }, JWT_SECRET, { expiresIn: '1h' });
     const r = await request(app).patch('/api/auth/me').set(auth(token)).send({ telefone: '999' });
     expect(r.status).toBe(403);
     expect((await Utilizador.findById(u._id)).telefone).toBe('900 000 020');

@@ -1,19 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, CalendarDays, Loader2, PauseCircle, RefreshCw, Trash2, Link2, ListChecks } from "lucide-react";
+import { AlertCircle, CheckCircle2, CalendarDays, Loader2, PauseCircle, RefreshCw, Trash2, Link2, ListChecks, CircleDashed, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { adminDelete, adminGet, adminPatch, adminPost, adminPut } from "@/lib/api";
 import { plural } from "@/lib/utils";
-import { falhaLonga, textoFalha } from "@/components/gestor/integracoes/tipos";
+import { falhaLonga, nomesDistintos, textoFalha, type CasaResumo, type CelulaCanal, type ProprietarioResumo } from "@/components/gestor/integracoes/tipos";
+import { AssistenteLigar, type CanalAssistente } from "@/components/gestor/integracoes/assistente-ligar";
 
 export interface CasaParaCalendario {
   _id: string;
   nome: string;
   /** Casas ligadas ao Smoobu não aceitam calendários externos. */
   smoobu_id?: string | null;
+  morada_curta?: string | null;
+  morada_rua?: string | null;
+  morada_localidade?: string | null;
 }
 
 interface FonteDTO {
@@ -31,6 +35,8 @@ interface FonteDTO {
   falha_desde?: string | null;
   proxima_leitura_em?: string | null;
   suspeitas_consecutivas: number;
+  em_validacao?: boolean;
+  aviso_validacao?: string | null;
   n_reservas?: number;
   n_por_confirmar?: number;
 }
@@ -92,6 +98,14 @@ const AJUDA = [
 ];
 
 function EstadoFonte({ f }: { f: FonteDTO }) {
+  // Muitas reservas novas de uma vez: ainda nada foi criado, por isso não se diz «A funcionar».
+  if (f.em_validacao) {
+    return (
+      <p role="status" data-em-validacao className="flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400">
+        <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" /> <span>{f.aviso_validacao ?? "A All2gether está a validar este calendário."}</span>
+      </p>
+    );
+  }
   if (f.estado === "ativa") {
     return (
       <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400">
@@ -200,10 +214,10 @@ function CartaoFonte({ f, apiBase, gestor, aoMudar }: { f: FonteDTO; apiBase: st
         <p className="break-all text-xs text-muted-foreground" title="Por segurança, o link nunca é mostrado por inteiro.">{f.url_mascara}</p>
       </div>
       <EstadoFonte f={f} />
-      <p className="text-xs text-muted-foreground">
+      {!f.em_validacao && <p className="text-xs text-muted-foreground">
         {plural(f.n_reservas ?? 0, "reserva ligada", "reservas ligadas")}
         {!!f.n_por_confirmar && ` · ${plural(f.n_por_confirmar, "período por confirmar", "períodos por confirmar")}`}
-      </p>
+      </p>}
       {gestor && f.suspeitas_consecutivas > 0 && (
         <p className="text-xs text-amber-700 dark:text-amber-400">
           O último calendário veio estranho ({plural(f.suspeitas_consecutivas, "leitura")}) e nada foi cancelado.{" "}
@@ -247,7 +261,7 @@ function CartaoFonte({ f, apiBase, gestor, aoMudar }: { f: FonteDTO; apiBase: st
           <DialogTitle>Remover o calendário {f.canal_texto}?</DialogTitle>
           <DialogDescription>
             {remover && remover.limpezas > 0
-              ? `Vão ser canceladas ${plural(remover.limpezas, "limpeza futura", "limpezas futuras")} que vieram deste calendário (as que já começaram ficam). A equipa e o proprietário são avisados.`
+              ? `Vão ser canceladas ${plural(remover.limpezas, "limpeza futura", "limpezas futuras")} que vieram deste calendário (as que já começaram ficam). ${gestor ? "A equipa e o proprietário são avisados." : "A equipa e a All2gether são avisadas."}`
               : "Não há limpezas futuras que dependam deste calendário. As reservas e limpezas que já começaram ficam como estão."}
           </DialogDescription>
           <DialogClose onClick={() => setRemover(null)} />
@@ -346,16 +360,19 @@ function NovaLigacao({ casa, apiBase, aoMudar }: { casa: CasaParaCalendario; api
  * última leitura (em linguagem simples), atualizar, substituir e remover. Usado no portal do proprietário
  * (`apiBase = /api/parceiro`) e pelo gestor na página da propriedade (`/api/gestor`).
  */
-export function CalendariosCasas({ apiBase, casas, gestor = false }: { apiBase: string; casas: CasaParaCalendario[]; gestor?: boolean }) {
+export function CalendariosCasas({ apiBase, casas, gestor = false, comAssistente = false }: { apiBase: string; casas: CasaParaCalendario[]; gestor?: boolean; /** Proprietário: «Ligar» abre o assistente por passos em vez do campo simples. */ comAssistente?: boolean }) {
   const [fontes, setFontes] = useState<FonteDTO[]>([]);
+  const [contacto, setContacto] = useState<{ telefone: string | null; email: string | null } | null>(null);
+  const [assistente, setAssistente] = useState<{ casa: string; canal?: CanalAssistente } | null>(null);
   const [ligado, setLigado] = useState(true);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     try {
-      const r = await adminGet<{ fontes: FonteDTO[]; ligado: boolean }>(`${apiBase}/calendarios`);
+      const r = await adminGet<{ fontes: FonteDTO[]; ligado: boolean; contacto?: { telefone: string | null; email: string | null } | null }>(`${apiBase}/calendarios`);
       setFontes(r.fontes ?? []);
+      setContacto(r.contacto ?? null);
       setLigado(r.ligado !== false);
       setErro(null);
     } catch (e) {
@@ -368,6 +385,7 @@ export function CalendariosCasas({ apiBase, casas, gestor = false }: { apiBase: 
   useEffect(() => { carregar(); }, [carregar]);
 
   if (loading) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> A carregar…</p>;
+  const nomes = nomesDistintos(casas);
 
   return (
     <div className="space-y-4">
@@ -381,24 +399,61 @@ export function CalendariosCasas({ apiBase, casas, gestor = false }: { apiBase: 
       )}
       {erro && <p role="alert" className="flex items-center gap-2 text-sm text-destructive"><AlertCircle className="h-4 w-4" /> {erro}</p>}
       {casas.length === 0 && <p className="text-sm text-muted-foreground">Ainda não há casas.</p>}
+      {comAssistente && (
+        <p className="text-sm text-muted-foreground">
+          Precisas de ajuda? Fala com a All2gether
+          {contacto && (contacto.telefone || contacto.email) ? (
+            <>: {contacto.telefone && <a href={`tel:${contacto.telefone.replace(/\s+/g, "")}`} className="inline-flex min-h-11 items-center underline sm:min-h-0">{contacto.telefone}</a>}
+              {contacto.telefone && contacto.email && " · "}
+              {contacto.email && <a href={`mailto:${contacto.email}`} className="inline-flex min-h-11 items-center break-all underline sm:min-h-0">{contacto.email}</a>}</>
+          ) : "."}
+        </p>
+      )}
       {casas.map((c) => {
         const daCasa = fontes.filter((f) => f.propriedade_id === c._id);
+        const faltaCanal = (["airbnb", "booking"] as const).some((k) => !daCasa.some((f) => f.canal === k));
         return (
           <Card key={c._id}>
             <CardContent className="space-y-3 p-4">
-              <h2 className="flex items-center gap-2 text-base font-semibold"><CalendarDays className="h-5 w-5 text-brand-text" /> {c.nome}</h2>
+              <h2 className="flex items-center gap-2 text-base font-semibold"><CalendarDays className="h-5 w-5 shrink-0 text-brand-text" /> <span className="min-w-0 break-words">{comAssistente ? nomes.get(c._id) ?? c.nome : c.nome}</span></h2>
               {c.smoobu_id ? (
                 <p className="text-sm text-muted-foreground">Esta casa recebe as reservas do Smoobu; não pode ter também calendários Airbnb/Booking.</p>
               ) : (
                 <>
+                  {comAssistente && daCasa.length === 0 && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CircleDashed className="h-4 w-4" aria-hidden /> Por ligar</p>}
                   {daCasa.map((f) => <CartaoFonte key={f._id} f={f} apiBase={apiBase} gestor={gestor} aoMudar={carregar} />)}
-                  {ligado && <NovaLigacao casa={c} apiBase={apiBase} aoMudar={carregar} />}
+                  {ligado && !comAssistente && <NovaLigacao casa={c} apiBase={apiBase} aoMudar={carregar} />}
+                  {ligado && comAssistente && faltaCanal && (
+                    <Button className="min-h-11 w-full gap-2 sm:w-auto" variant={daCasa.length === 0 ? "default" : "outline"} onClick={() => setAssistente({ casa: c._id })}>
+                      <Plug className="h-4 w-4" aria-hidden /> {daCasa.length === 0 ? "Ligar Airbnb ou Booking" : "Ligar outro calendário"}
+                    </Button>
+                  )}
                 </>
               )}
             </CardContent>
           </Card>
         );
       })}
+      {assistente && (
+        <AssistenteLigar
+          proprietario={resumoParaAssistente(casas, fontes)} casaInicial={assistente.casa} canalInicial={assistente.canal}
+          aberto aoFechar={() => setAssistente(null)} aoLigar={carregar} apiBase={apiBase} comoProprietario
+        />
+      )}
     </div>
   );
+}
+
+/** O assistente (feito para a área do gestor) recebe as casas do proprietário no formato que já conhece. */
+function resumoParaAssistente(casas: CasaParaCalendario[], fontes: FonteDTO[]): ProprietarioResumo {
+  const celula = (f: FonteDTO | undefined) => (f ? ({ fonte_id: f._id, canal: f.canal, canal_texto: f.canal_texto, estado: f.estado } as CelulaCanal) : null);
+  const resumo: CasaResumo[] = casas.map((c) => {
+    const daCasa = fontes.filter((f) => f.propriedade_id === c._id);
+    return {
+      _id: c._id, nome: c.nome, ativo: true, smoobu: !!c.smoobu_id, por_confirmar: 0,
+      airbnb: celula(daCasa.find((f) => f.canal === "airbnb")), booking: celula(daCasa.find((f) => f.canal === "booking")), outros: [],
+      morada_curta: c.morada_curta, morada_rua: c.morada_rua, morada_localidade: c.morada_localidade,
+    };
+  });
+  return { _id: "eu", nome: "", email: "", ativo: true, acordo: "nao_exigido", estado: "sem_ligacao", n_erros: 0, n_ligadas: 0, n_ligacoes: 0, n_por_confirmar: 0, ultima_leitura_em: null, primeiro_erro: null, casas: resumo };
 }
