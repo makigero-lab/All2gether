@@ -48,6 +48,10 @@ const webhookLogSchema = new mongoose.Schema(
     payload_minimo: { type: Boolean, default: false },
     // Data a partir da qual o log é apagado automaticamente (ver índice TTL abaixo).
     expira_em: { type: Date },
+    // O pedido trouxe uma chave válida (segredo do webhook, chave da empresa ou SMOOBU_API_KEY)?
+    // Só é gravado a partir da passagem para webhook com chave; nos registos antigos fica por definir
+    // (a interface não mostra nada). Em modo aberto serve para confirmar que o Smoobu já envia a chave.
+    autenticado: { type: Boolean },
     // Mensagem de erro (preenchida se status === 'erro').
     erro_msg: {
       type: String,

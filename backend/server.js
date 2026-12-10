@@ -23,9 +23,9 @@ require('dotenv').config();
 
 const express = require('express');
 const { criarLimiteGlobal } = require('./utils/limiteGlobal');
+const { criarLimitadorWebhook, avisarSegredoCurto } = require('./utils/smoobuWebhookAuth');
 const mongoose = require('mongoose');
 const cors = require('cors');
-const rateLimit = require('express-rate-limit');
 
 const gestorRoutes = require('./routes/gestorRoutes');
 const respostaEquipa = require('./middleware/respostaEquipa');
@@ -79,7 +79,7 @@ app.use(
   })
 );
 
-// Webhook do Smoobu (aberto de propósito, sem autenticação): corpo pequeno. Um evento real tem
+// Webhook do Smoobu (autenticado por ?key= ou, enquanto SMOOBU_WEBHOOK_AUTH_DISABLED=true, aberto): corpo pequeno. Um evento real tem
 // poucos KB; 256 KB chega com folga e impede encher a BD/memória com corpos de 10 MB.
 // Tem de vir ANTES do parser geral (que salta pedidos já lidos).
 app.use('/api/smoobu', express.json({ limit: process.env.SMOOBU_WEBHOOK_MAX_BODY || '256kb' }));
@@ -101,13 +101,8 @@ app.use('/api/', globalLimiter);
 
 // Rate-limit generoso só para o webhook Smoobu (anti-flood/DoS de armazenamento
 // do WebhookLog, sem prejudicar bursts legítimos de reservas).
-const smoobuWebhookLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: process.env.NODE_ENV === 'test' ? Infinity : 600,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { erro: 'Muitos pedidos. Tente novamente mais tarde.' },
-});
+// (ver utils/smoobuWebhookAuth.js: nunca limita o segredo dedicado nem, em modo fechado, pedidos aceites)
+const smoobuWebhookLimiter = criarLimitadorWebhook();
 app.use('/api/smoobu', smoobuWebhookLimiter);
 
 /* ------------------------------------------------------------------ */
@@ -151,7 +146,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/staff', respostaEquipa, staffRoutes);
 
 // Smoobu — receção de webhooks INBOUND (reservas de Alojamento Local).
-// Endpoint público (autentica via SMOOBU_API_KEY no header, NÃO via JWT).
+// Endpoint público (autentica via ?key=<SMOOBU_WEBHOOK_SECRET> ou chave Smoobu, NÃO via JWT).
 // O rate limiter global está ISENTO para esta rota (ver skip acima).
 app.use('/api/smoobu', smoobuRoutes);
 
@@ -283,6 +278,7 @@ if (require.main === module) {
         console.warn('⚠️  [HF11] Não foi possível verificar/remover índice legacy de Propriedades:', propIdxErr.message);
       }
 
+      avisarSegredoCurto(); // SMOOBU_WEBHOOK_SECRET demasiado curto: ignorado, com aviso
       // Credenciais Smoobu cifradas: avisa (log) se estão ilegíveis ou se o HMAC não corresponde à chave atual.
       try {
         await require('./utils/verificarCredenciaisSmoobu').verificarCredenciaisSmoobu();

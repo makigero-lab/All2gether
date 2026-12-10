@@ -8,7 +8,6 @@ import {
   RefreshCw,
   CheckCircle2,
   Clock,
-  RotateCcw,
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
@@ -22,7 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { adminGet, adminPost } from "@/lib/api";
+import { adminGet } from "@/lib/api";
 import { parsearDataSegura, plural } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -36,6 +35,8 @@ interface WebhookLogDTO {
   payload: Record<string, unknown>;
   status: WebhookStatus;
   erro_msg: string | null;
+  /** true/false = o evento chegou com/sem chave válida; ausente nos registos antigos. */
+  autenticado?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -43,6 +44,8 @@ interface WebhookLogDTO {
 interface WebhooksResponse {
   webhooks: WebhookLogDTO[];
   total: number;
+  /** Data do último evento que chegou com chave válida. */
+  ultimo_com_chave?: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -109,11 +112,11 @@ function extrairResumo(payload: WebhookLogDTO["payload"]): {
 export default function WebhooksPage() {
   const [webhooks, setWebhooks] = useState<WebhookLogDTO[]>([]);
   const [total, setTotal] = useState(0);
+  const [ultimoComChave, setUltimoComChave] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<WebhookStatus | "todos">("todos");
   const [expandido, setExpandido] = useState<string | null>(null);
-  const [reprocessando, setReprocessando] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -123,6 +126,7 @@ export default function WebhooksPage() {
       const res = await adminGet<WebhooksResponse>(`/api/gestor/webhooks${query}`);
       setWebhooks(res.webhooks ?? []);
       setTotal(res.total ?? 0);
+      setUltimoComChave(res.ultimo_com_chave ?? null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao carregar webhooks.");
     } finally {
@@ -133,19 +137,6 @@ export default function WebhooksPage() {
   useEffect(() => {
     carregar();
   }, [carregar]);
-
-  const handleReprocessar = async (id: string) => {
-    setReprocessando(id);
-    try {
-      await adminPost(`/api/gestor/webhooks/${id}/reprocessar`, {});
-      // Recarrega para mostrar o novo estado.
-      await carregar();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao reprocessar webhook.");
-    } finally {
-      setReprocessando(null);
-    }
-  };
 
   // Contagens rápidas para os cartões de filtro.
   const contagens = {
@@ -173,7 +164,7 @@ export default function WebhooksPage() {
         </div>
         <p className="text-sm text-muted-foreground">
           Histórico de webhooks recebidos do Smoobu. Confirma que estão a chegar e vê
-          o estado de processamento (payload bruto + erros). Reproccessa os que falharam.
+          o estado de processamento (payload bruto + erros). Se algum falhou, o administrador recupera as reservas com «Sincronizar Limpezas», nas Configurações.
         </p>
       </div>
 
@@ -231,7 +222,10 @@ export default function WebhooksPage() {
             Logs recentes
           </CardTitle>
           <CardDescription>
-            {plural(total, "webhook")} no total. Ordenados por data decrescente.
+            {plural(total, "webhook")} no total. Ordenados por data decrescente.{" "}
+            {ultimoComChave
+              ? `Último evento com chave: ${formatarData(ultimoComChave)}.`
+              : "Ainda nenhum evento chegou com chave."}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
@@ -281,6 +275,19 @@ export default function WebhooksPage() {
                           <Badge variant={config.variant} className="shrink-0">
                             {config.label}
                           </Badge>
+                          {w.autenticado === true && (
+                            <Badge
+                              variant="outline"
+                              className="shrink-0 border-emerald-500/50 text-emerald-700 dark:text-emerald-400"
+                            >
+                              Com chave
+                            </Badge>
+                          )}
+                          {w.autenticado === false && (
+                            <Badge variant="outline" className="shrink-0 text-muted-foreground">
+                              Sem chave
+                            </Badge>
+                          )}
                           <span className="text-sm font-medium">
                             {resumo.action}
                           </span>
@@ -304,26 +311,6 @@ export default function WebhooksPage() {
                           {formatarData(w.createdAt)}
                         </span>
                       </div>
-                      {/* Botão reproccessar (para não expandir ao clicar) */}
-                      {w.status === "erro" && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="shrink-0"
-                          disabled={reprocessando === w._id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleReprocessar(w._id);
-                          }}
-                        >
-                          {reprocessando === w._id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <RotateCcw className="h-3.5 w-3.5" />
-                          )}
-                          <span className="ml-1.5 hidden sm:inline">Reprocessar</span>
-                        </Button>
-                      )}
                     </button>
 
                     {/* Detalhe expandido */}
@@ -337,6 +324,9 @@ export default function WebhooksPage() {
                             <p className="mt-1 font-mono text-xs text-destructive/90 break-all">
                               {w.erro_msg}
                             </p>
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              Para recuperar reservas em falta, o administrador usa «Sincronizar Limpezas», nas Configurações.
+                            </p>
                           </div>
                         )}
                         <div>
@@ -347,23 +337,6 @@ export default function WebhooksPage() {
                             <code>{JSON.stringify(w.payload, null, 2)}</code>
                           </pre>
                         </div>
-                        {w.status !== "processado" && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={reprocessando === w._id}
-                            onClick={() => handleReprocessar(w._id)}
-                          >
-                            {reprocessando === w._id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <RotateCcw className="h-3.5 w-3.5" />
-                            )}
-                            <span className="ml-1.5">
-                              {w.status === "erro" ? "Reprocessar" : "Reprocessar à mesma"}
-                            </span>
-                          </Button>
-                        )}
                       </div>
                     )}
                   </div>
