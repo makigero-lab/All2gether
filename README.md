@@ -189,6 +189,8 @@ Abrir http://localhost:3000 → landing page com botão 'Entrar na Plataforma' �
 | `JWT_SECRET` | Segredo de assinatura dos JWT | Sim |
 | `FRONTEND_URL` | Origem permitida para CORS (default localhost:3000) | Não |
 | `SMOOBU_API_KEY` | API key do Smoobu (fallback da chave na BD) | Não |
+| `SMOOBU_WEBHOOK_SECRET` | Segredo do webhook do Smoobu (mín. 32 caracteres), usado no URL `.../api/smoobu/webhook?key=<segredo>`. Ver `docs/OPERACOES-CHAVES.md` | Não |
+| `SMOOBU_WEBHOOK_AUTH_DISABLED` | `true` = webhook aberto (aceita tudo e só regista se veio com chave); por defeito `false` = fechado (401 sem chave válida) | Não |
 | `GOOGLE_MAPS_API_KEY` | API key do Google Maps (geocoding + distance matrix) | Não |
 | `ADMIN_PASSWORD` | Password do Super Admin (se não definida, é gerada aleatoriamente) | Não |
 

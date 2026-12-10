@@ -2788,6 +2788,8 @@ async function reconciliarCancelamentos(req, res) {
     const ids = [...new Set(tarefas.map((t) => String(t.smoobu_reserva_id)))];
     const idsMistos = [...ids, ...ids.filter((i) => /^\d+$/.test(i)).map(Number)];
     const logs = await WebhookLog.find({
+      // Pedidos recusados por falta de chave não são eventos reais do Smoobu.
+      erro_msg: { $not: /^Autentica/ },
       'payload.data.id': { $in: idsMistos },
       'payload.action': { $in: [...ACOES_CRIAR, ...ACOES_ATUALIZAR, ...ACOES_CANCELAR] },
     })

@@ -21,7 +21,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -477,13 +477,13 @@ export default function ConfiguracoesPage() {
           <CardContent className="space-y-3">
             <p className="text-sm text-muted-foreground">
               O sistema é 100% reativo a webhooks — o Smoobu envia eventos que
-              são processados automaticamente. A API Key é usada para validar
-              a autenticidade dos webhooks recebidos.
+              são processados automaticamente. Em cada evento recebido podes ver
+              se chegou com a chave do webhook.
             </p>
-            <Button variant="outline" className="w-full gap-2" onClick={() => executarAcao("Registrar Webhooks", "/api/admin/registrar-webhooks")} disabled={actionLoading !== null}>
-              {actionLoading === "Registrar Webhooks" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Webhook className="h-4 w-4" />}
-              Registrar webhooks
-            </Button>
+            <Link href="/gestor/webhooks" className={buttonVariants({ variant: "outline", className: "w-full gap-2" })}>
+              <Webhook className="h-4 w-4" />
+              Ver eventos recebidos
+            </Link>
             {/* Prompt 126 — Botão para abrir o modal de logs de sincronização Smoobu. */}
             <Button variant="outline" className="w-full gap-2" onClick={() => setMostrarLogs(true)}>
               <ScrollText className="h-4 w-4" />

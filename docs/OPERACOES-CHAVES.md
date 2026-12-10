@@ -16,7 +16,7 @@ escrevem com `--aplicar`. Nunca imprimem chaves nem segredos.
 4. **`ICAL_HMAC_CHAVE` nunca se muda** sem voltar a correr `cifrar-chave-smoobu.js --aplicar` logo a seguir. O HMAC
    guardado da chave do Smoobu deixa de corresponder e, com a autenticação do webhook ativa, os webhooks passam a
    dar 401. O arranque avisa no log ("HMAC da chave Smoobu desatualizado"). Em produção hoje
-   (`AUTH_DISABLED=true`) não há efeito imediato, mas não mudar na mesma.
+   (`AUTH_DISABLED=true`) não há efeito imediato, mas não mudar na mesma. Com o segredo dedicado do webhook (secção abaixo) o HMAC só conta para a chave da empresa.
 5. **Rollback do código só depois de `decifrar-chave-smoobu.js --aplicar`** (ver mais abaixo).
 
 ## Ordem de produção
@@ -38,6 +38,45 @@ escrevem com `--aplicar`. Nunca imprimem chaves nem segredos.
 2. `node scripts/rodarChaveIcal.js` (simulação) e `--aplicar`. Roda os links dos calendários **e** a chave e o segredo do Smoobu.
 3. Verificação: o resultado traz `ainda_cifrados_por_chave` e `avisos`. Só quando `avisos` vem vazio é que a chave 1 pode sair de `ICAL_CHAVES`.
 4. Retirar a 1 do Render, reiniciar, "Testar ligação".
+
+## Fechar o webhook do Smoobu (segredo no URL), sem perder reservas
+
+O webhook está aberto (`SMOOBU_WEBHOOK_AUTH_DISABLED=true` no Render, de propósito): qualquer pessoa que descubra o
+URL pode enviar eventos. A documentação do Smoobu não prevê assinatura nem cabeçalhos nos webhooks (só o URL, HTTPS, até 2048
+caracteres), por isso o segredo vai no URL: `https://all2gether.onrender.com/api/smoobu/webhook?key=<segredo>`.
+É um segredo **dedicado** (`SMOOBU_WEBHOOK_SECRET`), diferente da chave da API do Smoobu, que nunca deve andar num URL.
+
+**Regra:** só se passa a `AUTH_DISABLED=false` depois de a página Webhooks mostrar eventos reais "Com chave". Os
+passos 1 a 4 não fecham nada. Os eventos que chegarem sem chave depois de fechar levam 401 e **perdem-se** até ao
+passo "Recuperar".
+
+| # | Passo | Verificação |
+|---|---|---|
+| 1 | Deploy do código com `SMOOBU_WEBHOOK_AUTH_DISABLED=true` (já está). | Tudo igual: eventos entram e são processados. Os novos eventos já mostram "Sem chave" na página Webhooks. |
+| 2 | Gerar o segredo: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` (64 caracteres). Guardá-lo no cofre. No Render, acrescentar `SMOOBU_WEBHOOK_SECRET=<segredo>` e guardar (reinicia). **Não mexer em `AUTH_DISABLED`.** | O log de arranque não tem o aviso "SMOOBU_WEBHOOK_SECRET tem só N caracteres". |
+| 3 | No Smoobu (definições de API, onde está o URL do webhook), mudar o URL para `https://all2gether.onrender.com/api/smoobu/webhook?key=<segredo>` e guardar. | - |
+| 4 | Provocar ou esperar um evento real (ex.: alterar uma reserva de teste). Abrir a página **Webhooks** (Configurações, "Ver eventos recebidos", ou `/gestor/webhooks`). | O evento aparece com **"Com chave"** e a linha "Último evento com chave" mostra a data de agora. Se aparecer "Sem chave": o URL no Smoobu está errado ou não foi guardado, **ou** o segredo no Render tem menos de 32 caracteres (o servidor ignora-o sem dar erro; o arranque deixa um aviso no log); **não fechar**. |
+| 5 | Esperar um dia normal de reservas e confirmar que **todos** os eventos novos vêm "Com chave" (nenhum "Sem chave"). | Só então avançar. |
+| 6 | No Render, mudar `SMOOBU_WEBHOOK_AUTH_DISABLED` para `false` (ou apagá-la) e guardar. | O próximo evento do Smoobu continua a entrar ("Com chave"). Um pedido de teste sem chave (`curl -X POST <url sem ?key>`) devolve 401. |
+
+**Se algo falhar depois de fechar:** o gestor recebe no sino, no máximo 1 vez por dia, o aviso "Smoobu: evento
+recusado" (só quando o evento é de uma casa que conhecemos). Aí:
+1. **Reverter já:** Render, `SMOOBU_WEBHOOK_AUTH_DISABLED=true`. O webhook volta a aceitar tudo.
+2. Rever o URL no Smoobu (o `?key=` tem de ser exatamente o `SMOOBU_WEBHOOK_SECRET`; sem espaços nem aspas).
+3. **Recuperar as reservas perdidas:** Configurações, **Sincronizar Limpezas** (só admin). Vai buscar à API do Smoobu as
+   reservas ativas e cria/atualiza as limpezas que faltarem. Confirmar o resultado em Calendário.
+
+**Rodar o segredo** (suspeita de fuga, ou de vez em quando): gerar um novo, mudar o `SMOOBU_WEBHOOK_SECRET` no Render
+**e** o URL no Smoobu, um logo a seguir ao outro. Entre as duas mudanças os eventos levam 401: fazer em hora calma e
+carregar em **Sincronizar Limpezas** no fim. As chaves antigas (chave Smoobu da empresa e `SMOOBU_API_KEY`) continuam a
+ser aceites em modo fechado, por cabeçalhos ou `?key=`.
+
+**Cuidados com o segredo:**
+- Nunca fica em logs do servidor, no `WebhookLog`, em respostas nem em notificações; a página Webhooks nunca o mostra.
+- O pedido do Smoobu chega ao Render com o `?key=` no URL: confirmar no painel do Render se os "request logs" HTTP
+  mostram o URL completo. Se mostrarem, quem tiver acesso ao painel do Render vê o segredo (por isso é dedicado e rodável).
+- Mínimo 32 caracteres; um segredo mais curto é **ignorado** (e o arranque avisa), o que, com o webhook fechado, deixa
+  de aceitar o URL novo.
 
 ## Rollback
 

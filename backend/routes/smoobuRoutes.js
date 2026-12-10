@@ -15,14 +15,18 @@
  *   retrocompatibilidade / dev. Permite multi-tenant no futuro (cada
  *   empresa com a sua chave Smoobu).
  *
- * Segurança:
- *   - Autenticação: a chave recebida no header é comparada contra as chaves
- *     das empresas ativas (integracoes.smoobu.api_key + ativo). Se nenhuma
- *     empresa tiver chave configurada, cai no fallback da env var
- *     `SMOOBU_API_KEY` (retrocompatibilidade). Se AMBAS falharem (sem
- *     empresas com chave E sem env var), o endpoint fica em modo dev
- *     (aceita + warning) — NÃO usar em produção.
- *   - Headers suportados: `X-Smoobu-Api-Key`, `Api-Key`, `Authorization: Bearer`.
+ * Segurança (ver utils/smoobuWebhookAuth.js e docs/OPERACOES-CHAVES.md):
+ *   - O Smoobu não assina webhooks nem deixa pôr cabeçalhos: só o URL. A chave vai em
+ *     `?key=<SMOOBU_WEBHOOK_SECRET>` (segredo dedicado, >= 32 caracteres, comparação em tempo constante).
+ *   - Formas de chave aceites: segredo dedicado; chave Smoobu de uma empresa (integracoes.smoobu.api_key,
+ *     em claro ou HMAC); env var `SMOOBU_API_KEY`. Em cabeçalhos (X-Smoobu-Api-Key, Api-Key, Authorization:
+ *     Bearer, X-Smoobu-Webhook-Secret, Webhook-Secret, X-Webhook-Secret, Smoobu-Api-Key) ou em `?key=`/`?secret=`.
+ *   - MODO ABERTO (SMOOBU_WEBHOOK_AUTH_DISABLED=true): aceita tudo, como sempre; a chave só é verificada para
+ *     registar `autenticado` no WebhookLog (a página do gestor mostra "Com chave"/"Sem chave").
+ *   - MODO FECHADO: sem chave válida -> 401, com registo mínimo e limitado, e aviso no sino se o evento for
+ *     de uma casa nossa. Se nenhuma empresa tiver chave nem houver env var, fora de produção o endpoint fica
+ *     em modo dev (aceita + aviso). Nunca em produção.
+ *   - O URL com a chave nunca se regista: nem em logs, nem no WebhookLog, nem em respostas.
  *
  * Robustez (anti-crash):
  *   - O payload é sempre gravado em `WebhookLog` num bloco try/catch —
@@ -35,13 +39,11 @@
  *     demorados (>~10s), pelo que NUNCA podemos bloquear a resposta.
  *
  * Rate limiting:
- *   - A rota `/api/smoobu` está ISENTA do rate limiter global (100 req/15min)
- *     definido em server.js — os webhooks são M2M de um IP conhecido (Smoobu)
- *     e podem burstar. A autenticação via SMOOBU_API_KEY substitui a proteção
- *     anti-abuso que o rate limiter proporciona noutros endpoints.
+ *   - A rota `/api/smoobu` está ISENTA do limitador global de /api/ (ver utils/limiteGlobal.js). Tem o seu
+ *     próprio limitador em server.js, que nunca conta pedidos com o segredo dedicado nem (em modo fechado)
+ *     pedidos aceites; e a gravação de rejeições tem limite próprio (utils/smoobuWebhookAuth.js).
  */
 
-const crypto = require('crypto');
 const express = require('express');
 const WebhookLog = require('../models/WebhookLog');
 const Propriedade = require('../models/Propriedade');
@@ -49,142 +51,88 @@ const Empresa = require('../models/Empresa');
 const { extrairDadosReserva } = require('../controllers/smoobuController');
 const { hmacChave } = require('../utils/segredoEmpresa');
 
+const {
+  chavesIguais,
+  authDesativada,
+  ehSegredoWebhook,
+  extrairChaveWebhook,
+  limitadorRejeicoes,
+  empresaDaCasaRejeitada,
+  avisarRejeicaoEmpresa,
+} = require('../utils/smoobuWebhookAuth');
+const { minimizarPayload } = require('../utils/minimizarPayloadWebhook');
+
 const router = express.Router();
 // Aviso de webhook sem autenticação: uma vez por arranque.
 let avisoAuthDesativada = false;
 
-// Comparação de chaves em tempo constante (evita timing attacks).
-function chavesIguais(a, b) {
-  const ba = Buffer.from(String(a));
-  const bb = Buffer.from(String(b));
-  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
-}
-
 // Fallback (retrocompatibilidade / dev). Lida UMA VEZ no arranque.
 const SMOOBU_API_KEY_ENV = process.env.SMOOBU_API_KEY;
 
-// HF8 — Permite desativar completamente a auth do webhook quando o Smoobu
-// não envia a chave em headers (por defeito, o Smoobu NÃO envia). Nesse caso,
-// o utilizador deve garantir proteção por allowlist de IP no reverse proxy /
-// Render. Por defeito: false (auth ativa). Definir SMOOBU_WEBHOOK_AUTH_DISABLED=true
-// para desativar.
-const SMOOBU_WEBHOOK_AUTH_DISABLED =
-  String(process.env.SMOOBU_WEBHOOK_AUTH_DISABLED || '').toLowerCase() === 'true';
+// Rejeições (401) ficam no WebhookLog só uns dias: servem para diagnosticar um URL mal configurado.
+const RETENCAO_REJEICOES_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Extrai a chave de API do pedido, procurando em vários headers plausíveis.
+ * Identifica a chave recebida (sem decidir o que fazer com ela). Formas aceites, por esta ordem:
+ *   1. segredo dedicado do webhook (SMOOBU_WEBHOOK_SECRET), sem BD;
+ *   2. chave Smoobu de uma empresa (em claro ou HMAC), NÃO exige `ativo` para autenticar
+ *      (o `ativo` só decide se o evento é processado: origem 'empresa_desativada');
+ *   3. env var SMOOBU_API_KEY.
  *
- * O Smoobu permite configurar o header no painel de webhooks. Cobrimos os
- * headers mais comuns usados pelo Smoobu e por plataformas similares:
- *   - X-Smoobu-Api-Key         (header custom Smoobu)
- *   - Api-Key                   (header genérico, usado pelo Smoobu na REST API)
- *   - Authorization: Bearer     (standard OAuth/Bearer)
- *   - X-Smoobu-Webhook-Secret   (webhook secret do Smoobu)
- *   - Webhook-Secret            (variante genérica)
- *   - X-Webhook-Secret          (outra variante)
- *   - Smoobu-Api-Key            (variante sem prefixo X-)
+ * @returns {Promise<{ empresaId: import('mongoose').Types.ObjectId|null, origem: 'segredo'|'empresa'|'empresa_desativada'|'env' }|null>}
  */
-function extrairApiKey(req) {
-  const candidatos = [
-    'X-Smoobu-Api-Key',
-    'Api-Key',
-    'X-Smoobu-Webhook-Secret',
-    'Webhook-Secret',
-    'X-Webhook-Secret',
-    'Smoobu-Api-Key',
-  ];
-  for (const header of candidatos) {
-    const valor = req.get(header);
-    if (valor && valor.trim()) return valor.trim();
+async function identificarChave(chaveRecebida) {
+  if (!chaveRecebida) return null;
+
+  if (ehSegredoWebhook(chaveRecebida)) return { empresaId: null, origem: 'segredo' };
+
+  try {
+    // Chave em claro (formato antigo) OU o HMAC dela (chave guardada cifrada).
+    const hmacRecebido = hmacChave(chaveRecebida);
+    const empresa = await Empresa.findOne({
+      ativa: true,
+      apagada: false,
+      $or: [
+        { 'integracoes.smoobu.api_key': chaveRecebida },
+        ...(hmacRecebido ? [{ 'integracoes.smoobu.api_key_hmac': hmacRecebido }] : []),
+      ],
+    })
+      .select('_id integracoes.smoobu')
+      .lean();
+    if (empresa) {
+      const smoobuAtivo = empresa.integracoes?.smoobu?.ativo === true;
+      return { empresaId: empresa._id, origem: smoobuAtivo ? 'empresa' : 'empresa_desativada' };
+    }
+  } catch {
+    // Se a query falhar, cai para o fallback.
   }
 
-  // Query string: o Smoobu não permite headers custom, mas deixa configurar o
-  // URL do webhook. Ex.: https://api.../api/smoobu/webhook?key=<SMOOBU_API_KEY>
-  const qk = req.query && (req.query.key || req.query.secret);
-  if (typeof qk === 'string' && qk.trim()) return qk.trim();
-
-  // Authorization: Bearer <key> (standard).
-  const auth = req.get('Authorization');
-  if (auth && auth.toLowerCase().startsWith('bearer ')) {
-    const token = auth.slice(7).trim();
-    if (token) return token;
+  if (SMOOBU_API_KEY_ENV && chavesIguais(chaveRecebida, SMOOBU_API_KEY_ENV)) {
+    return { empresaId: null, origem: 'env' };
   }
-
   return null;
 }
 
 /**
- * Lista os headers presentes no pedido (para log de debug em caso de rejeição).
- * Não inclui valores sensíveis (só nomes dos headers).
- */
-function listarHeadersPresentes(req) {
-  const headers = Object.keys(req.headers || {});
-  const relevantes = headers.filter((h) =>
-    /smoobu|api|key|auth|webhook|secret|token/i.test(h)
-  );
-  return relevantes.length > 0 ? relevantes.join(', ') : '(nenhum relevante)';
-}
-
-/**
- * HF8 — Valida a chave recebida contra as empresas ativas (descentralizada).
+ * Valida o pedido. Devolve sempre `autenticado` (a chave recebida é válida?), que fica no WebhookLog.
  *
- * Correções vs HF6:
- *   - A query à BD NÃO exige `integracoes.smoobu.ativo: true` para a AUTH.
- *     A presença da chave na BD é suficiente para validar a autenticidade.
- *     O `ativo` controla se o PROCESSAMENTO acontece (decidido downstream),
- *     não se a auth é válida. Isto corrige o bug onde o utilizador configurava
- *     a chave mas não ligava o toggle — a auth falhava indevidamente.
- *   - Se o `ativo` estiver false, devolve `origem: 'empresa_desativada'`
- *     para o handler decidir (silenciosamente aceita mas não processa).
- *   - Se a env var `SMOOBU_WEBHOOK_AUTH_DISABLED=true`, desativa a auth
- *     completamente (para o caso do Smoobu não enviar headers — usar com
- *     allowlist de IP no reverse proxy).
- *   - Logs detalhados em caso de rejeição (quais headers foram recebidos).
+ *   - MODO ABERTO (SMOOBU_WEBHOOK_AUTH_DISABLED=true): aceita sempre, com `origem: 'auth_desativada'` e
+ *     sem empresa, EXATAMENTE como antes. A chave só é verificada para registar `autenticado`; uma chave
+ *     válida não muda o processamento (por exemplo, uma empresa com integração desativada continua a
+ *     ser processada como hoje).
+ *   - MODO FECHADO: chave válida -> origem da chave; sem chave válida -> 'rejeitado' (401),
+ *     exceto o modo dev (sem env var e sem empresas com chave, fora de produção).
  *
- * @param {string} chaveRecebida - chave extraída do header (ou null).
- * @returns {Promise<{ empresaId: import('mongoose').Types.ObjectId|null, origem: 'empresa'|'empresa_desativada'|'env'|'dev'|'auth_desativada'|'rejeitado' }>}
+ * @returns {Promise<{ empresaId: import('mongoose').Types.ObjectId|null, origem: 'segredo'|'empresa'|'empresa_desativada'|'env'|'dev'|'auth_desativada'|'rejeitado', autenticado: boolean }>}
  */
 async function validarChaveSmoobu(chaveRecebida) {
-  // 0. Auth completamente desativada (SMOOBU_WEBHOOK_AUTH_DISABLED=true).
-  // Usar apenas com allowlist de IP no reverse proxy.
-  if (SMOOBU_WEBHOOK_AUTH_DISABLED) {
-    return { empresaId: null, origem: 'auth_desativada' };
-  }
+  const id = await identificarChave(chaveRecebida);
+  const autenticado = Boolean(id);
 
-  // 1. Procura em empresas ativas com a chave configurada (SEM exigir ativo).
-  if (chaveRecebida) {
-    try {
-      // Chave em claro (formato antigo) OU o HMAC dela (chave guardada cifrada).
-      const hmacRecebido = hmacChave(chaveRecebida);
-      const empresa = await Empresa.findOne({
-        ativa: true,
-        apagada: false,
-        $or: [
-          { 'integracoes.smoobu.api_key': chaveRecebida },
-          ...(hmacRecebido ? [{ 'integracoes.smoobu.api_key_hmac': hmacRecebido }] : []),
-        ],
-      })
-        .select('_id integracoes.smoobu')
-        .lean();
-      if (empresa) {
-        const smoobuAtivo = empresa.integracoes?.smoobu?.ativo === true;
-        return {
-          empresaId: empresa._id,
-          origem: smoobuAtivo ? 'empresa' : 'empresa_desativada',
-        };
-      }
-    } catch {
-      // Se a query falhar, cai para o fallback.
-    }
-  }
+  if (authDesativada()) return { empresaId: null, origem: 'auth_desativada', autenticado };
+  if (id) return { ...id, autenticado: true };
 
-  // 2. Fallback: env var global (retrocompatibilidade / dev).
-  if (SMOOBU_API_KEY_ENV && chaveRecebida && chavesIguais(chaveRecebida, SMOOBU_API_KEY_ENV)) {
-    return { empresaId: null, origem: 'env' };
-  }
-
-  // 3. Modo dev: sem env var E sem empresas com chave → aceita sem auth.
-  //    Isto só acontece quando o sistema ainda não foi configurado.
+  // Modo dev: sem env var E sem empresas com chave → aceita sem auth (só fora de produção).
   if (!SMOOBU_API_KEY_ENV && process.env.NODE_ENV !== 'production') {
     try {
       const algumaEmpresaComChave = await Empresa.exists({
@@ -192,17 +140,13 @@ async function validarChaveSmoobu(chaveRecebida) {
         apagada: false,
         'integracoes.smoobu.api_key': { $ne: '', $exists: true },
       });
-      if (!algumaEmpresaComChave) {
-        return { empresaId: null, origem: 'dev' };
-      }
+      if (!algumaEmpresaComChave) return { empresaId: null, origem: 'dev', autenticado: false };
     } catch {
-      // Se a query falhar, assume dev (não bloqueia o webhook).
-      return { empresaId: null, origem: 'dev' };
+      return { empresaId: null, origem: 'dev', autenticado: false };
     }
   }
 
-  // 4. Chave recebida não bate com nenhuma empresa nem com a env var.
-  return { empresaId: null, origem: 'rejeitado' };
+  return { empresaId: null, origem: 'rejeitado', autenticado: false };
 }
 
 /**
@@ -232,51 +176,53 @@ async function resolverEmpresaIdDoPayload(payload) {
  *
  * Respostas:
  *   - 200: payload recebido e gravado (processamento decorre em background).
- *   - 401: autenticação falhou (chave recebida não corresponde a nenhuma
- *          empresa ativa nem à env var). O payload rejeitado É gravado no
- *          WebhookLog (status='erro') para auditoria.
+ *   - 401: autenticação falhou (modo fechado). Grava-se no máximo um registo mínimo
+ *          (sem o corpo do pedido), com limite por IP e total; ver utils/smoobuWebhookAuth.js.
  *   - 200 + warning: modo dev (sem empresas com chave E sem env var).
  */
 router.post('/webhook', async (req, res) => {
   const payloadRecebido = req.body;
   const timestampRececao = new Date().toISOString();
 
-  // 1. Autenticação descentralizada (HF6 + HF8).
-  const chaveRecebida = extrairApiKey(req);
+  // 1. Autenticação (segredo dedicado, chave da empresa ou env var; ver validarChaveSmoobu).
+  const chaveRecebida = extrairChaveWebhook(req);
   const auth = await validarChaveSmoobu(chaveRecebida);
 
   if (auth.origem === 'rejeitado') {
-    // Log detalhado para debug: mostra quais headers foram recebidos e as
-    // causas possíveis (Smoobu não envia chave? env var definida mas sem match?).
-    const headersPresentes = listarHeadersPresentes(req);
-    const temEnvVar = Boolean(SMOOBU_API_KEY_ENV);
-    console.warn(
-      `⚠️  [Smoobu Webhook] autenticação falhou.\n` +
-        `   Headers recebidos (auth-relevantes): ${headersPresentes}\n` +
-        `   Chave extraída: ${chaveRecebida ? '(presente, ' + chaveRecebida.length + ' chars)' : '(ausente)'}\n` +
-        `   Env var SMOOBU_API_KEY: ${temEnvVar ? 'definida' : 'NÃO definida'}\n` +
-        `   Possíveis causas:\n` +
-        `     - O Smoobu não está a enviar a chave em nenhum header coberto\n` +
-        `       (cobre: X-Smoobu-Api-Key, Api-Key, Authorization: Bearer,\n` +
-        `        X-Smoobu-Webhook-Secret, Webhook-Secret, X-Webhook-Secret,\n` +
-        `        Smoobu-Api-Key).\n` +
-        `     - A chave recebida não corresponde a nenhuma empresa ativa na BD\n` +
-        `       nem à env var SMOOBU_API_KEY.\n` +
-        `     - Se o Smoobu não suportar envio de chave, define\n` +
-        `       SMOOBU_WEBHOOK_AUTH_DISABLED=true e protege por allowlist de IP.`
-    );
+    // Modo fechado. O maior risco é a perda silenciosa de reservas: se o evento é de uma casa nossa,
+    // avisa o gestor no sino (no máximo 1 por dia e empresa; texto fixo). Não depende do limite abaixo.
+    let smoobuPropId = null;
     try {
-      await WebhookLog.create({
-        payload: payloadRecebido,
-        status: 'erro',
-        erro_msg:
-          'Autenticação falhou: chave não corresponde a nenhuma empresa ativa nem à env var. Verifica os logs do servidor para detalhes.',
-      });
-    } catch (logErr) {
-      console.error(
-        '⚠️  [Smoobu Webhook] falha ao gravar WebhookLog (auth rejeitada):',
-        logErr.message
+      smoobuPropId = extrairDadosReserva(payloadRecebido).smoobuPropId;
+    } catch {
+      /* payload estranho: sem aviso */
+    }
+    // Uma só consulta: a empresa da casa serve para o aviso e para o registo (o gestor vê a rejeição).
+    const empresaRejeitada = smoobuPropId ? await empresaDaCasaRejeitada(smoobuPropId) : null;
+    if (empresaRejeitada) await avisarRejeicaoEmpresa(empresaRejeitada);
+
+    // Só se grava e regista um número limitado de rejeições (por IP e no total): um estranho não pode
+    // encher a BD nem os logs. Nunca se escreve a chave recebida nem o URL (tem ?key=).
+    if (limitadorRejeicoes.permitir(req.ip)) {
+      console.warn(
+        `⚠️  [Smoobu Webhook] pedido recusado (chave ${chaveRecebida ? 'inválida' : 'em falta'}). ` +
+          'Confirma o URL do webhook no Smoobu (ver docs/OPERACOES-CHAVES.md).'
       );
+      try {
+        await WebhookLog.create({
+          // Só o mínimo (tipo do evento e ids); nunca o corpo inteiro de um pedido não autenticado.
+          payload: minimizarPayload(payloadRecebido),
+          payload_minimo: true,
+          status: 'erro',
+          autenticado: false,
+          // Casa conhecida: fica visível ao gestor (diagnóstico). Nunca é retomada nem processada: status 'erro'.
+          empresa_id: empresaRejeitada || undefined,
+          expira_em: new Date(Date.now() + RETENCAO_REJEICOES_MS),
+          erro_msg: 'Autenticação falhou: chave em falta ou inválida. Pedido recusado (401).',
+        });
+      } catch (logErr) {
+        console.error('⚠️  [Smoobu Webhook] falha ao gravar WebhookLog (auth rejeitada):', logErr.message);
+      }
     }
     return res.status(401).json({ erro: 'Autenticação inválida.' });
   }
@@ -286,13 +232,15 @@ router.post('/webhook', async (req, res) => {
     if (!avisoAuthDesativada) {
       avisoAuthDesativada = true;
       console.warn(
-        '⚠️  [Smoobu Webhook] auth DESATIVADA via SMOOBU_WEBHOOK_AUTH_DISABLED=true — a aceitar sem autenticação (garante allowlist de IP no reverse proxy).'
+        '⚠️  [Smoobu Webhook] auth DESATIVADA via SMOOBU_WEBHOOK_AUTH_DISABLED=true — qualquer pessoa pode enviar eventos. Passa ao modo fechado (ver docs/OPERACOES-CHAVES.md).'
       );
     }
   } else if (auth.origem === 'dev') {
     console.warn(
       '⚠️  [Smoobu Webhook] sem auth configurada (nem empresas com chave nem SMOOBU_API_KEY) — modo dev, a aceitar sem autenticação.'
     );
+  } else if (auth.origem === 'segredo') {
+    // Segredo dedicado do webhook: sem log por pedido (é o caminho normal depois de fechar).
   } else if (auth.origem === 'env') {
     console.log(
       'ℹ️  [Smoobu Webhook] auth via env var SMOOBU_API_KEY (fallback — considera migrar para Configurações → Integrações).'
@@ -320,6 +268,8 @@ router.post('/webhook', async (req, res) => {
       payload: payloadRecebido,
       status: 'recebido',
       empresa_id: empresaId || undefined,
+      // Em modo aberto indica se o pedido trouxe uma chave válida (não muda o processamento).
+      autenticado: auth.autenticado,
     });
     webhookLogId = log._id;
     console.log(

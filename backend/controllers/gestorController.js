@@ -3111,7 +3111,8 @@ function ocultarContactos(valor) {
  *   - status (opcional): filtra por estado ('recebido' | 'processado' | 'erro')
  *   - limit (opcional, default 50, máx 200)
  *
- * Resposta 200: { webhooks: [...], total }
+ * Resposta 200: { webhooks: [...], total, ultimo_com_chave }
+ *   (cada log traz `autenticado`: true/false, ou ausente nos registos antigos)
  */
 exports.getWebhooks = async (req, res) => {
   try {
@@ -3129,13 +3130,24 @@ exports.getWebhooks = async (req, res) => {
       filtro.status = status;
     }
 
-    const [webhooks, total] = await Promise.all([
-      WebhookLog.find(filtro)
+    // Os pedidos recusados (401) ficam à parte e limitados, para nunca esconderem os eventos reais.
+    const RECUSADO = /^Autentica/;
+    const [reais, recusados, total, ultimoComChave] = await Promise.all([
+      WebhookLog.find({ ...filtro, erro_msg: { $not: RECUSADO } })
         .sort({ createdAt: -1 })
         .limit(limit)
         .lean(),
+      !filtro.status || filtro.status === 'erro'
+        ? WebhookLog.find({ ...filtro, erro_msg: RECUSADO }).sort({ createdAt: -1 }).limit(10).lean()
+        : [],
       WebhookLog.countDocuments(filtro),
+      // Data do último evento que chegou com chave válida (independente do filtro e do limite da lista).
+      WebhookLog.findOne({ empresa_id: empresaId, autenticado: true })
+        .sort({ createdAt: -1 })
+        .select('createdAt')
+        .lean(),
     ]);
+    const webhooks = [...reais, ...recusados].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     // RGPD: email/telefone do hóspede só são visíveis ao admin.
     const visiveis =
@@ -3143,7 +3155,7 @@ exports.getWebhooks = async (req, res) => {
         ? webhooks
         : webhooks.map((w) => ({ ...w, payload: ocultarContactos(w.payload) }));
 
-    return res.status(200).json({ webhooks: visiveis, total });
+    return res.status(200).json({ webhooks: visiveis, total, ultimo_com_chave: ultimoComChave ? ultimoComChave.createdAt : null });
   } catch (err) {
     console.error('❌ getWebhooks:', err.message);
     return res.status(500).json({ erro: 'Erro interno do servidor.' });
