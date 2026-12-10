@@ -1,5 +1,5 @@
 /**
- * Área «Integrações» do gestor: só o gestor liga (403 ao proprietário), acordo RGPD (interruptor desligado/ligado),
+ * Área «Integrações» do gestor: o gestor liga tudo e o proprietário as suas casas (ver parceiroCalendarios.test.js), acordo RGPD (interruptor desligado/ligado),
  * vista geral por proprietário (só da empresa, sem N+1), lista única por confirmar e lote. Rede mockada.
  */
 const mongoose = require('mongoose');
@@ -47,25 +47,24 @@ afterAll(async () => { await mongoose.disconnect(); await mongod.stop(); });
 beforeEach(() => { configurarChaves(); Servico.limparLimiteTestar(); delete process.env.ACORDO_RGPD_OBRIGATORIO; usar({}); });
 afterEach(() => { delete process.env.ACORDO_RGPD_OBRIGATORIO; });
 
-describe('só o gestor liga, testa, corrige e remove', () => {
-  test('o proprietário recebe 403 a colar, testar, substituir, reativar e remover; continua a ver o estado e a decidir', async () => {
+describe('o gestor liga tudo e o proprietário liga as suas casas', () => {
+  test('o proprietário mexe nas ligações das suas casas (mesmo as que o gestor ligou); outro proprietário não', async () => {
     const c = await cen();
     usar(AIRBNB([{ uid: 'a1', ci: 10, co: 13 }]));
     const cr = await request(app).post('/api/gestor/calendarios').set(auth(c.tokG)).send({ propriedade_id: String(c.casa._id), url: urlAirbnb() });
     expect(cr.status).toBe(201);
     const id = cr.body.fonte._id;
-    const corpo = { propriedade_id: String(c.casa._id), url: urlAirbnb() };
-    expect((await request(app).post('/api/parceiro/calendarios').set(auth(c.tokP)).send(corpo)).status).toBe(403);
-    expect((await request(app).post('/api/parceiro/calendarios/testar').set(auth(c.tokP)).send(corpo)).status).toBe(403);
-    expect((await request(app).put(`/api/parceiro/calendarios/${id}`).set(auth(c.tokP)).send({ url: urlAirbnb() })).status).toBe(403);
-    expect((await request(app).post(`/api/parceiro/calendarios/${id}/reativar`).set(auth(c.tokP))).status).toBe(403);
-    expect((await request(app).get(`/api/parceiro/calendarios/${id}/impacto-remocao`).set(auth(c.tokP))).status).toBe(403);
-    expect((await request(app).delete(`/api/parceiro/calendarios/${id}`).set(auth(c.tokP))).status).toBe(403);
-    expect(await FonteCalendario.countDocuments({ _id: id, removida: false })).toBe(1);
+    // continua a ver o estado e a decidir
     const lst = await request(app).get('/api/parceiro/calendarios').set(auth(c.tokP));
     expect(lst.status).toBe(200);
     expect(lst.body.fontes).toHaveLength(1);
     expect((await request(app).get('/api/parceiro/reservas-externas').set(auth(c.tokP))).status).toBe(200);
+    // já pode testar, substituir, reativar e remover (a casa é dele); o outro proprietário continua sem acesso
+    expect((await request(app).post('/api/parceiro/calendarios/testar').set(auth(c.tokP)).send({ propriedade_id: String(c.casa._id), url: urlAirbnb() })).status).toBe(200);
+    expect((await request(app).put(`/api/parceiro/calendarios/${id}`).set(auth(c.tokP)).send({ url: urlAirbnb() })).status).toBe(200);
+    expect((await request(app).get(`/api/parceiro/calendarios/${id}/impacto-remocao`).set(auth(c.tokO))).status).toBe(404);
+    expect((await request(app).delete(`/api/parceiro/calendarios/${id}`).set(auth(c.tokO))).status).toBe(404);
+    expect((await request(app).delete(`/api/parceiro/calendarios/${id}`).set(auth(c.tokP))).status).toBe(200);
   });
 
   test('o proprietário continua a poder confirmar e dizer «é um bloqueio» no Booking por confirmar', async () => {

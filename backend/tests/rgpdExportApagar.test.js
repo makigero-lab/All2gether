@@ -24,6 +24,7 @@ const { LockEmpresa, obterLock } = require('../utils/lockEmpresa');
 const { executarEliminacaoEmpresas } = require('../jobs/eliminacaoEmpresas');
 const rgpdEmpresa = require('../utils/rgpdEmpresa');
 const { cenario, login, auth, SENHA, hash } = require('./helpersLote');
+const { comoAdmin } = require('./helpersAdmin');
 
 const DIA = 86400000;
 let mongod;
@@ -104,7 +105,12 @@ describe('Exportar dados de uma pessoa', () => {
       expect(txt).not.toContain(proibido);
     }
     // ficou registado quem pediu, sem copiar dados
-    const aud = await Auditoria.findOne({ acao: 'rgpd_exportar', recurso_id: String(c.ana._id) }).lean();
+    // (a auditoria é gravada sem bloquear a resposta: pode chegar uns instantes depois)
+    let aud = null;
+    for (let i = 0; i < 50 && !aud; i++) {
+      aud = await Auditoria.findOne({ acao: 'rgpd_exportar', recurso_id: String(c.ana._id) }).lean();
+      if (!aud) await new Promise((ok) => setTimeout(ok, 50));
+    }
     expect(aud).toBeTruthy();
     expect(JSON.stringify(aud)).not.toContain('123456789');
   });
@@ -145,12 +151,16 @@ describe('Apagar dados de uma pessoa', () => {
     const outra = await cenario(app);
     const url = `/api/gestor/equipa/${c.ana._id}/apagar-dados-pessoais`;
     expect((await request(app).post(url).set(auth(await login(app, c.ana))).send({ confirmar: 'APAGAR' })).status).toBe(403);
-    expect((await request(app).post(`/api/gestor/equipa/${c.g._id}/apagar-dados-pessoais`).set(auth(c.token)).send({ confirmar: 'APAGAR' })).status).toBe(403);
-    expect((await request(app).post(url).set(auth(c.token)).send({})).status).toBe(400);
-    expect((await request(app).post(url).set(auth(c.token)).send({ confirmar: 'apagar' })).status).toBe(400);
-    expect((await request(app).post(url).set(auth(outra.token)).send({ confirmar: 'APAGAR' })).status).toBe(404);
+    // o gestor (sem ser administrador) já não apaga dados pessoais: 403 no servidor, nada muda
+    const semAdmin = await request(app).post(url).set(auth(c.token)).send({ confirmar: 'APAGAR' });
+    expect(semAdmin.status).toBe(403);
+    expect(semAdmin.body.codigo).toBe('SO_ADMIN');
+    expect((await request(app).post(`/api/gestor/equipa/${c.g._id}/apagar-dados-pessoais`).set(auth(await comoAdmin(c.token))).send({ confirmar: 'APAGAR' })).status).toBe(403);
+    expect((await request(app).post(url).set(auth(await comoAdmin(c.token))).send({})).status).toBe(400);
+    expect((await request(app).post(url).set(auth(await comoAdmin(c.token))).send({ confirmar: 'apagar' })).status).toBe(400);
+    expect((await request(app).post(url).set(auth(await comoAdmin(outra.token))).send({ confirmar: 'APAGAR' })).status).toBe(404);
     const sa = await Utilizador.create({ nome: 'AdmEmpresa', email: `ae${++n}@x.pt`, password_hash: hash, empresa_id: c.e._id, role: 'admin', ativo: true });
-    expect((await request(app).post(`/api/gestor/equipa/${sa._id}/apagar-dados-pessoais`).set(auth(c.token)).send({ confirmar: 'APAGAR' })).status).toBe(403);
+    expect((await request(app).post(`/api/gestor/equipa/${sa._id}/apagar-dados-pessoais`).set(auth(await comoAdmin(c.token))).send({ confirmar: 'APAGAR' })).status).toBe(403);
     expect((await Utilizador.findById(c.ana._id).lean()).nome).toBe('Ana'); // nada mudou
     expect((await request(app).post(url).send({ confirmar: 'APAGAR' })).status).toBe(401);
   });
@@ -160,7 +170,7 @@ describe('Apagar dados de uma pessoa', () => {
     const outra = await empresaCheia();
     const passada = await c.tarefa('2020-02-02', { estado: 'concluida', utilizador_id: c.ana._id, equipa_atribuida: [c.ana._id] });
     const tkAna = await login(app, c.ana);
-    const res = await request(app).post(`/api/gestor/equipa/${c.ana._id}/apagar-dados-pessoais`).set(auth(c.token)).send({ confirmar: 'APAGAR' });
+    const res = await request(app).post(`/api/gestor/equipa/${c.ana._id}/apagar-dados-pessoais`).set(auth(await comoAdmin(c.token))).send({ confirmar: 'APAGAR' });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ja_apagada: false, tarefas_retiradas: 1 });
 
@@ -202,9 +212,9 @@ describe('Apagar dados de uma pessoa', () => {
   test('idempotente: repetir devolve 200 sem mexer em nada', async () => {
     const c = await empresaCheia();
     const url = `/api/gestor/equipa/${c.ana._id}/apagar-dados-pessoais`;
-    expect((await request(app).post(url).set(auth(c.token)).send({ confirmar: 'APAGAR' })).status).toBe(200);
+    expect((await request(app).post(url).set(auth(await comoAdmin(c.token))).send({ confirmar: 'APAGAR' })).status).toBe(200);
     const antes = await Utilizador.findById(c.ana._id).lean();
-    const r2 = await request(app).post(url).set(auth(c.token)).send({ confirmar: 'APAGAR' });
+    const r2 = await request(app).post(url).set(auth(await comoAdmin(c.token))).send({ confirmar: 'APAGAR' });
     expect(r2.status).toBe(200);
     expect(r2.body.ja_apagada).toBe(true);
     expect(await Utilizador.findById(c.ana._id).lean()).toEqual(antes);

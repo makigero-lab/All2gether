@@ -147,8 +147,7 @@ describe('mensagens de erro (D5/D6, M3)', () => {
     const cr = await request(app).post('/api/gestor/calendarios').set(auth(c.tokG)).send({ propriedade_id: String(c.casa._id), url: urlBooking() });
     await FonteCalendario.updateOne({ _id: cr.body.fonte._id }, { estado: 'erro', ultimo_erro: { em: new Date(), codigo: 'http_404_410' } });
     const p = (await request(app).get('/api/parceiro/calendarios').set(auth(c.tokP))).body;
-    expect(p.fontes[0].ultimo_erro.mensagem).toBe('O link deixou de funcionar. Gera um link novo no Booking.com e envia-o à All2gether.');
-    expect(p.fontes[0].ultimo_erro.mensagem).not.toMatch(/substitui/);
+    expect(p.fontes[0].ultimo_erro.mensagem).toBe('O link deixou de funcionar. Gera um link novo no Booking.com e substitui-o aqui.');
     expect(p.contacto).toMatchObject({ telefone: '910000000', email: 'geral@empresa.pt' });
     const g = (await request(app).get('/api/gestor/calendarios').set(auth(c.tokG))).body;
     expect(g.fontes[0].ultimo_erro.mensagem).toMatch(/Copia o link novo/);

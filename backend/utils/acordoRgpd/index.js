@@ -15,6 +15,7 @@ const AceitacaoAcordo = require('../../models/AceitacaoAcordo');
 const VERSAO_ATUAL = 'PROP-DPA-1.0';
 const FICHEIRO = path.join(__dirname, `${VERSAO_ATUAL}.md`);
 const MSG_NAO_EM_VIGOR = 'O acordo ainda não está em vigor.';
+const MSG_POR_ACEITAR_PARCEIRO = 'Falta aceitares o Acordo de Tratamento de Dados. Aceita-o em «Acordo de tratamento de dados» (no topo do portal) e depois já podes ligar os calendários das tuas casas.';
 const MSG_POR_ACEITAR = 'O proprietário ainda não aceitou o Acordo de Tratamento de Dados. Só depois de aceitar é que podes ligar calendários das casas dele.';
 
 const acordoObrigatorio = (env = process.env) => String(env.ACORDO_RGPD_OBRIGATORIO || '').toLowerCase() === 'true';
@@ -103,5 +104,5 @@ async function resumoParaPortal(user, env = process.env) {
 const limparCache = () => { cache = null; };
 
 module.exports = {
-  VERSAO_ATUAL, MSG_POR_ACEITAR, MSG_NAO_EM_VIGOR, acordoObrigatorio, textoAtual, aceitacaoVigente, aceitacoesVigentes, estadoAcordo, acordoPermiteLigar, aceitar, resumoParaPortal, truncarIp, limparCache,
+  VERSAO_ATUAL, MSG_POR_ACEITAR, MSG_POR_ACEITAR_PARCEIRO, MSG_NAO_EM_VIGOR, acordoObrigatorio, textoAtual, aceitacaoVigente, aceitacoesVigentes, estadoAcordo, acordoPermiteLigar, aceitar, resumoParaPortal, truncarIp, limparCache,
 };

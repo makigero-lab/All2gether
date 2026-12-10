@@ -143,9 +143,10 @@ async function contarImpactoRemocao(fonte, hoje = H.hojeLisboa()) {
 
 /**
  * Remove a ligação (revoga o link) e cancela as limpezas futuras, ainda não iniciadas, que vieram dela.
- * `silencioso`: sem avisos (usado quando a casa ou o proprietário desaparecem).
+ * `silencioso`: sem avisos (usado quando a casa ou o proprietário desaparecem). `semAvisoGestor`: o chamador envia
+ * ele o aviso ao gestor (remoção pelo proprietário: um só aviso, com quem removeu).
  */
-async function removerFonte(fonte, { ator = null, silencioso = false } = {}) {
+async function removerFonte(fonte, { ator = null, silencioso = false, semAvisoGestor = false } = {}) {
   const hoje = H.hojeLisboa();
   const externas = await ReservaExterna.find({
     propriedade_id: fonte.propriedade_id, canal_chave: fonte.canal_chave, estado: { $in: ['confirmada', 'por_confirmar', 'duplicada'] },
@@ -179,7 +180,7 @@ async function removerFonte(fonte, { ator = null, silencioso = false } = {}) {
     const casa = (prop && prop.nome) || 'uma casa';
     const txt = `O calendário ${fonte.rotulo || fonte.canal} de ${casa} foi desligado: ${canceladas === 1 ? '1 limpeza futura foi cancelada' : `${canceladas} limpezas futuras foram canceladas`}.`;
     await avisarParceiro(fonte.parceiro_id, fonte.empresa_id, txt);
-    await avisarGestor(fonte.empresa_id, 'Calendário externo desligado', txt);
+    if (!semAvisoGestor) await avisarGestor(fonte.empresa_id, 'Calendário externo desligado', txt);
   }
   return { canceladas, mantidas, promovidas };
 }

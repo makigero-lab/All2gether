@@ -27,7 +27,7 @@ const express = require('express');
 const router = express.Router();
 
 const { auth } = require('../middleware/auth');
-const { isGestor, isAdmin } = require('../middleware/requireRole');
+const { isGestor, isAdmin, isAdminOuSuporte } = require('../middleware/requireRole');
 const {
   getDashboard,
   getPropriedades,
@@ -83,7 +83,7 @@ router.patch('/propriedades/:id/estado', auth, isGestor, alternarEstadoProprieda
 router.delete('/propriedades/:id', auth, isGestor, eliminarPropriedade);
 
 // Aplica um checklist padrão a TODAS as propriedades ativas da empresa.
-router.post('/propriedades/default-checklist', auth, isGestor, async (req, res) => {
+router.post('/propriedades/default-checklist', auth, isAdminOuSuporte, async (req, res) => {
   try {
     const Propriedade = require('../models/Propriedade');
     const empresaId = req.user && req.user.empresa_id;
@@ -127,10 +127,10 @@ router.post('/propriedades/default-checklist', auth, isGestor, async (req, res) 
 //        processa cada uma via processarReservaSmoobu (cria tarefas, cancela
 //        reservas canceladas, idempotente). É o "motor" de sincronização.
 router.get('/smoobu/propriedades', auth, isGestor, getPropriedadesSmoobu);
-router.post('/smoobu/propriedades', auth, isGestor, importarPropriedades);
-router.post('/smoobu/sincronizar', auth, isAdmin, sincronizarReservas);
+router.post('/smoobu/propriedades', auth, isAdminOuSuporte, importarPropriedades);
+router.post('/smoobu/sincronizar', auth, isAdminOuSuporte, sincronizarReservas);
 // Cancela limpezas de reservas já canceladas/bloqueadas no Smoobu cujo webhook foi ignorado.
-router.post('/smoobu/reconciliar-cancelamentos', auth, isAdmin, reconciliarCancelamentos);
+router.post('/smoobu/reconciliar-cancelamentos', auth, isAdminOuSuporte, reconciliarCancelamentos);
 
 // Calendário Geral de Operações — lista tarefas com filtro de datas.
 router.get('/tarefas', auth, isGestor, getTarefas);
@@ -162,12 +162,12 @@ router.patch('/tarefas/:id/reatribuir', auth, isGestor, reatribuirTarefa);
 router.patch('/tarefas/:id/estado', auth, isGestor, atualizarEstadoTarefa);
 
 // Apagar tarefas futuras não concluídas (reset do calendário).
-router.delete('/tarefas/futuras', auth, isAdmin, apagarTarefasFuturas);
+router.delete('/tarefas/futuras', auth, isAdminOuSuporte, apagarTarefasFuturas);
 
 // Redistribuir limpezas futuras: simular (não escreve) e aplicar o mesmo plano (409 se os dados mudaram).
 const redistribuir = require('../controllers/redistribuirController');
-router.post('/tarefas/redistribuir/simular', auth, isGestor, redistribuir.simularRedistribuicao);
-router.post('/tarefas/redistribuir/aplicar', auth, isGestor, redistribuir.aplicarRedistribuicao);
+router.post('/tarefas/redistribuir/simular', auth, isAdminOuSuporte, redistribuir.simularRedistribuicao);
+router.post('/tarefas/redistribuir/aplicar', auth, isAdminOuSuporte, redistribuir.aplicarRedistribuicao);
 
 // Auto-atribuição em lote (corre o load balancer para todas as tarefas
 // órfãs a partir de hoje).
@@ -218,7 +218,7 @@ router.get('/equipa/:id/impacto-desativar', auth, isGestor, impactoDesativarMemb
 router.delete('/equipa/:id', auth, isGestor, eliminarMembroEquipa);
 // RGPD: exportar e apagar os dados pessoais de uma pessoa da equipa (art. 28.º, n.º 3, al. e).
 router.get('/equipa/:id/exportar-dados', auth, isGestor, rgpd.exportarDadosMembro);
-router.post('/equipa/:id/apagar-dados-pessoais', auth, isGestor, rgpd.apagarDadosMembro);
+router.post('/equipa/:id/apagar-dados-pessoais', auth, isAdminOuSuporte, rgpd.apagarDadosMembro);
 
 // Falta súbita — reatribuição de emergência.
 router.post('/equipa/:id/falta-subita', auth, isGestor, reportarFaltaSubita);
@@ -245,7 +245,7 @@ router.post('/webhooks/:id/reprocessar', auth, isGestor, reprocessarWebhook);
 // Kit de roupa limpa: regra geral da empresa e correção/anulação de uma entrega pelo gestor.
 const kitRoupa = require('../controllers/kitRoupaController');
 router.get('/kit-roupa', auth, isGestor, kitRoupa.obterRegra);
-router.put('/kit-roupa', auth, isGestor, kitRoupa.guardarRegra);
+router.put('/kit-roupa', auth, isAdminOuSuporte, kitRoupa.guardarRegra);
 router.patch('/tarefas/:id/kit', auth, isGestor, kitRoupa.registarGestor);
 
 // Configurações do Gestor (tenant local).
@@ -315,7 +315,7 @@ async function validarReposicaoCredenciais(empresaId, novos) {
 }
 
 // PUT /api/gestor/configuracoes — atualiza a configuração da empresa.
-router.put('/configuracoes', auth, isGestor, async (req, res) => {
+router.put('/configuracoes', auth, isAdminOuSuporte, async (req, res) => {
   try {
     const Empresa = require('../models/Empresa');
     const empresaId = req.user && req.user.empresa_id;
@@ -379,7 +379,7 @@ router.put('/configuracoes', auth, isGestor, async (req, res) => {
 });
 
 // POST /api/gestor/configuracoes/forcar-daily-briefing — dispara para a empresa do gestor.
-router.post('/configuracoes/forcar-daily-briefing', auth, isGestor, async (req, res) => {
+router.post('/configuracoes/forcar-daily-briefing', auth, isAdminOuSuporte, async (req, res) => {
   try {
     const { executarBriefing } = require('../jobs/dailyBriefing');
     await executarBriefing();
@@ -390,7 +390,7 @@ router.post('/configuracoes/forcar-daily-briefing', auth, isGestor, async (req, 
 });
 
 // POST /api/gestor/configuracoes/forcar-agenda-amanha — dispara para a empresa do gestor.
-router.post('/configuracoes/forcar-agenda-amanha', auth, isGestor, async (req, res) => {
+router.post('/configuracoes/forcar-agenda-amanha', auth, isAdminOuSuporte, async (req, res) => {
   try {
     const { executarAgendaAmanha } = require('../jobs/agendaAmanha');
     await executarAgendaAmanha();
@@ -489,7 +489,7 @@ router.get('/configuracoes/integracoes', auth, isGestor, async (req, res) => {
 //       frequencia_horas?: number,  // 1, 6, 12, 24
 //     }
 //   }
-router.put('/configuracoes/integracoes', auth, isGestor, async (req, res) => {
+router.put('/configuracoes/integracoes', auth, isAdminOuSuporte, async (req, res) => {
   try {
     const Empresa = require('../models/Empresa');
     const empresaId = req.user && req.user.empresa_id;
@@ -571,7 +571,7 @@ router.put('/configuracoes/integracoes', auth, isGestor, async (req, res) => {
 });
 
 // POST /api/gestor/configuracoes/integracoes/testar — testa a ligação ao Smoobu (só leitura).
-router.post('/configuracoes/integracoes/testar', auth, isGestor, async (req, res) => {
+router.post('/configuracoes/integracoes/testar', auth, isAdminOuSuporte, async (req, res) => {
   try {
     const empresaId = req.user && req.user.empresa_id;
     if (!empresaId) return res.status(400).json({ erro: 'empresa_id em falta no token.' });

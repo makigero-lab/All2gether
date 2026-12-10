@@ -56,6 +56,19 @@ const isGestor = requireRole('admin', 'gestor');
 const isAdmin = requireRole('admin');
 
 /**
+ * isAdminOuSuporte — só o administrador, incluindo quando ele entra numa empresa por impersonação.
+ * Nesse caso o token leva o role do gestor (ou do admin com role 'gestor' se não houver gestor ativo) mais `imp`
+ * (id do admin, assinado pelo servidor e só emitido a admins), que `auth` expõe como `req.user.impersonado_por`.
+ * Um gestor normal nunca tem `impersonado_por`. Usado nas ações sensíveis em rotas /api/gestor.
+ */
+const isAdminOuSuporte = (req, res, next) => {
+  const u = req.user || {};
+  if (!u.role) return res.status(401).json({ erro: 'Não autenticado.' });
+  if (u.role === 'admin' || (u.role === 'gestor' && u.impersonado_por)) return next();
+  return res.status(403).json({ erro: 'Acesso negado. Esta ação é só para o administrador.', codigo: 'SO_ADMIN' });
+};
+
+/**
  * isParceiro — só parceiro (utilizador externo B2B).
  * Usado para: portal de parceiros (criar propriedades manuais, agendar limpezas).
  * HF17 (Fase 3) — Portal de Parceiros.
@@ -78,6 +91,7 @@ module.exports = {
   requireRole,
   isGestor,
   isAdmin,
+  isAdminOuSuporte,
   isParceiro,
   isFornecedor,
   // Legacy (não quebrar código existente)

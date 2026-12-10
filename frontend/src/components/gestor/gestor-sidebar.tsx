@@ -27,7 +27,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { fazerLogout, lerUtilizador, type Role } from "@/lib/auth";
+import { ehAdmin, fazerLogout, lerUtilizador, type Role } from "@/lib/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationBell } from "@/components/notification-bell";
 import { adminGet } from "@/lib/api";
@@ -69,7 +69,7 @@ const gestorNavItems: NavItem[] = [
   { label: "Equipa", href: "/gestor/equipa", icon: Users },
   { label: "Proprietários", href: "/gestor/parceiros", icon: Handshake },
   { label: "Reservas", href: "/gestor/reservas", icon: CalendarCheck },
-  // Integrações (calendários do Airbnb e da Booking.com): só o gestor liga; selo vermelho com o n.º de erros.
+  // Integrações (calendários do Airbnb e da Booking.com): o gestor liga todas e o proprietário as suas; selo vermelho com o n.º de erros.
   { label: "Integrações", href: "/gestor/integracoes", icon: Plug },
   { label: "Ausências / Férias", href: "/gestor/ausencias", icon: CalendarOff },
   { label: "Relatórios", href: "/gestor/relatorios", icon: BarChart3 },
@@ -108,7 +108,7 @@ function useRoleLabel(): string {
     (async () => {
       const user = await lerUtilizador();
       if (cancelado) return;
-      if (user?.role === "admin") setLabel("Admin");
+      if (ehAdmin(user)) setLabel("Admin");
       else if (user?.role === "gestor") setLabel("Gestor");
     })();
     return () => { cancelado = true; };
@@ -128,7 +128,7 @@ function useUserRole(): Role | null {
     (async () => {
       const user = await lerUtilizador();
       if (cancelado) return;
-      setRole(user?.role ?? null);
+      setRole(ehAdmin(user) ? "admin" : user?.role ?? null);
     })();
     return () => { cancelado = true; };
   }, []);
@@ -173,6 +173,10 @@ export function GestorSidebar() {
         .filter((item) => {
           // "Configurações" é exclusivo do admin.
           if (item.href === "/gestor/configuracoes" && userRole !== "admin") {
+            return false;
+          }
+          // A regra geral do kit de roupa (PUT /kit-roupa) é do administrador; o gestor ajusta por casa e por limpeza.
+          if (item.href === "/gestor/configuracoes/kit-roupa" && userRole !== "admin") {
             return false;
           }
           return true;

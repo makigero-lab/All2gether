@@ -13,7 +13,7 @@ const LeituraCalendario = require('../../models/LeituraCalendario');
 const Propriedade = require('../../models/Propriedade');
 const H = require('../horario');
 const { estadoDaCasa } = require('../casaAtiva');
-const { acordoPermiteLigar, MSG_POR_ACEITAR } = require('../acordoRgpd');
+const { acordoPermiteLigar, MSG_POR_ACEITAR, MSG_POR_ACEITAR_PARCEIRO } = require('../acordoRgpd');
 const { registarAuditoria } = require('../auditoria');
 const { chavesConfiguradas, cifrar, decifrar, hmac, semUrl } = require('./cifra');
 const { analisarUrl, normalizarUrl, mascara, modoTesteAtivo } = require('./seguranca');
@@ -25,11 +25,13 @@ const { MENSAGENS_ESTADO, mensagemErro, textoMuitosNovos, eErroTemporario, canal
 const { tentarTeste, limparLimiteTestes } = require('./limiteTestes');
 const Empresa = require('../../models/Empresa');
 const Utilizador = require('../../models/Utilizador');
-const { avisarParceiro } = require('./avisos');
+const { avisarParceiro, avisarGestor } = require('./avisos');
 const { moradaParaApi } = require('./moradaCurta');
 const Rv = require('./reservas');
 
 const resp = (status, body) => ({ status, body });
+const msgPorAceitar = (escopo) => (escopo && escopo.parceiroId ? MSG_POR_ACEITAR_PARCEIRO : MSG_POR_ACEITAR);
+const idTexto = (v) => (typeof v === 'string' || v instanceof mongoose.Types.ObjectId) && mongoose.isValidObjectId(v);
 const MSG_DESLIGADA = 'A ligação a calendários externos ainda não está configurada. Fala com o gestor.';
 const INTERVALO_MANUAL_MS = 10 * 60000;
 
@@ -78,12 +80,26 @@ async function parceirosSemAcordo(ids) {
 
 /** Casa do pedido, dentro do escopo. Devolve { casa } ou { erro: resp }. */
 async function casaDoEscopo(propriedadeId, escopo) {
-  if (!mongoose.isValidObjectId(propriedadeId)) return { erro: resp(400, { erro: 'propriedade_id inválido.' }) };
+  if (!idTexto(propriedadeId)) return { erro: resp(400, { erro: 'propriedade_id inválido.' }) };
   const casa = await Propriedade.findOne({ _id: propriedadeId, empresa_id: escopo.empresaId, ...(escopo.parceiroId ? { parceiro_id: escopo.parceiroId } : {}) })
     .select('nome ativo parceiro_id smoobu_id empresa_id').lean();
   if (!casa) return { erro: resp(404, { erro: 'Casa não encontrada.' }) };
   if (!casa.parceiro_id) return { erro: resp(400, { erro: 'Esta casa não tem proprietário. Associa primeiro um proprietário.' }) };
   return { casa };
+}
+
+/**
+ * Proprietário: uma ligação só se mexe se a casa ainda puder receber calendários (ativa, dono ativo, sem Smoobu:
+ * uma só fonte automática por casa). O gestor não tem este travão (limpa o que ficou para trás). Devolve resp ou null.
+ */
+async function travaoCasaDoParceiro(fonte, escopo) {
+  if (!escopo.parceiroId) return null;
+  const casa = await Propriedade.findOne({ _id: fonte.propriedade_id, empresa_id: escopo.empresaId, parceiro_id: escopo.parceiroId }).select('ativo parceiro_id smoobu_id').lean();
+  if (!casa) return resp(404, { erro: 'Calendário não encontrado.' });
+  if (casa.smoobu_id) return resp(400, { erro: 'Esta casa recebe as reservas do Smoobu; não pode ter também calendários Airbnb/Booking.', codigo: 'CASA_SMOOBU' });
+  const est = await estadoDaCasa(casa);
+  if (est.inativa) return resp(409, { erro: est.mensagem, codigo: 'CASA_INATIVA' });
+  return null;
 }
 
 /** Validações comuns antes de gravar ou testar: casa, Smoobu, link. Devolve { casa, analise } ou { erro }. */
@@ -96,7 +112,7 @@ async function validarPedido({ propriedadeId, url, escopo, rotulo }) {
   if (c.casa.smoobu_id) return { erro: resp(400, { erro: 'Esta casa recebe as reservas do Smoobu; não pode ter também calendários Airbnb/Booking.', codigo: 'CASA_SMOOBU' }) };
   const est = await estadoDaCasa(c.casa);
   if (est.inativa) return { erro: resp(409, { erro: est.mensagem, codigo: 'CASA_INATIVA' }) };
-  if (!(await acordoPermiteLigar(c.casa.parceiro_id))) return { erro: resp(409, { erro: MSG_POR_ACEITAR, codigo: 'ACORDO_POR_ACEITAR' }) };
+  if (!(await acordoPermiteLigar(c.casa.parceiro_id))) return { erro: resp(409, { erro: msgPorAceitar(escopo), codigo: 'ACORDO_POR_ACEITAR' }) };
   const analise = analisarUrl(url);
   if (!analise.ok) return { erro: resp(400, { erro: analise.erro, codigo: analise.codigo }) };
   return { casa: c.casa, analise };
@@ -106,8 +122,10 @@ async function validarPedido({ propriedadeId, url, escopo, rotulo }) {
  * Corpo do erro «link já usado»: diz em que casa (e de que proprietário) está, mas só se for da MESMA empresa;
  * um link de outra empresa nunca revela nada (nem nomes, nem que casa é).
  */
-async function corpoLinkUsado(outra, empresaId, codigo) {
-  if (String(outra.empresa_id) !== String(empresaId)) return { erro: 'Este link já está a ser usado noutro sítio. Confirma que copiaste o da casa certa.', codigo };
+async function corpoLinkUsado(outra, escopo, codigo) {
+  const empresaId = escopo.empresaId;
+  // O proprietário nunca vê nomes de outras pessoas nem casas (nem da mesma empresa): só o gestor.
+  if (escopo.parceiroId || String(outra.empresa_id) !== String(empresaId)) return { erro: 'Este link já está a ser usado noutro sítio. Confirma que copiaste o da casa certa.', codigo };
   const [casa, dono] = await Promise.all([
     Propriedade.findById(outra.propriedade_id).select('nome').lean(),
     Utilizador.findById(outra.parceiro_id).select('nome').lean(),
@@ -126,7 +144,7 @@ async function testarLigacao({ propriedadeId, url, escopo, utilizadorId = null, 
   const { casa, analise } = v;
   const hash = hmac(normalizarUrl(analise.url, analise.canal));
   const outra = await FonteCalendario.findOne({ url_hash: hash, removida: false }).select('propriedade_id parceiro_id empresa_id').lean();
-  if (outra && String(outra.propriedade_id) !== String(casa._id)) return resp(409, await corpoLinkUsado(outra, escopo.empresaId, 'LINK_USADO'));
+  if (outra && String(outra.propriedade_id) !== String(casa._id)) return resp(409, await corpoLinkUsado(outra, escopo, 'LINK_USADO'));
   // Os travões só contam testes que chegam à rede: links inválidos ou repetidos já foram recusados acima.
   const limite = tentarTeste({ utilizadorId, empresaId: escopo.empresaId, host: analise.host, linkHash: hash, agora });
   if (!limite.ok) return resp(429, { erro: limite.mensagem, codigo: 'LIMITE_TESTES', motivo: limite.motivo, ate: limite.ate });
@@ -136,7 +154,7 @@ async function testarLigacao({ propriedadeId, url, escopo, utilizadorId = null, 
     feed = await buscarFeed(url.trim(), { transporte });
     parsed = analisarIcal(feed.texto, { canal: analise.canal, hmac: (t) => hmac(t) });
   } catch (e) {
-    return resp(200, { ok: false, canal: analise.canal, canal_texto: analise.rotulo, erro: mensagemErro(e.codigo || 'outro', { canal: analise.rotulo }), codigo: e.codigo || 'outro', temporario: eErroTemporario(e.codigo || 'outro') });
+    return resp(200, { ok: false, canal: analise.canal, canal_texto: analise.rotulo, erro: mensagemErro(e.codigo || 'outro', { canal: analise.rotulo, paraGestor: !escopo.parceiroId, primeira: true }), codigo: e.codigo || 'outro', temporario: eErroTemporario(e.codigo || 'outro') });
   }
   const p = String(parsed.prodid || '');
   const prodidOk = analise.canal === 'airbnb' ? /airbnb/i.test(p) : analise.canal === 'booking' ? /booking\.com/i.test(p) : true;
@@ -176,7 +194,7 @@ async function criarLigacao({ propriedadeId, url, rotulo, escopo, ator, transpor
   const repetida = await FonteCalendario.findOne({ url_hash: hash, removida: false }).select('propriedade_id parceiro_id empresa_id').lean();
   if (repetida) {
     if (String(repetida.propriedade_id) === String(casa._id)) return resp(409, { erro: 'Este link já está a ser usado nesta casa.', codigo: 'LINK_REPETIDO' });
-    return resp(409, await corpoLinkUsado(repetida, escopo.empresaId, 'LINK_REPETIDO'));
+    return resp(409, await corpoLinkUsado(repetida, escopo, 'LINK_REPETIDO'));
   }
   if (await FonteCalendario.exists({ propriedade_id: casa._id, canal_chave: analise.canal_chave, removida: false })) {
     return resp(409, { erro: `Esta casa já tem um calendário ${analise.rotulo}. Remove-o ou substitui o link.`, codigo: 'CANAL_REPETIDO' });
@@ -198,6 +216,8 @@ async function criarLigacao({ propriedadeId, url, rotulo, escopo, ator, transpor
   registarAuditoria({ utilizador_id: ator.id, utilizador_nome: ator.nome || '', empresa_id: escopo.empresaId, acao: 'criar', recurso: 'calendario_externo', recurso_id: String(_id), descricao: `Calendário ${analise.rotulo} ligado à casa ${casa.nome} (${fonte.url_mascara})` });
   if (ator.tipo === 'gestor') {
     avisarParceiro(casa.parceiro_id, escopo.empresaId, `O gestor ligou o calendário ${analise.rotulo} da casa ${casa.nome}.`);
+  } else {
+    await avisarGestor(escopo.empresaId, 'Calendário ligado pelo proprietário', `${ator.nome || 'Um proprietário'} ligou o calendário ${analise.rotulo} da casa ${casa.nome}.`, { chave: `cal_parceiro_liga:${_id}` });
   }
   let leitura = null;
   try { leitura = await sincronizarFonte(_id, { origem: 'agendada', transporte }); } catch (e) { console.error('⚠️  primeira leitura do calendário:', semUrl(e.message)); }
@@ -220,14 +240,16 @@ async function substituirLigacao({ id, url, escopo, ator, transporte = pedir }) 
   if (!chavesConfiguradas()) return resp(503, { erro: MSG_DESLIGADA, codigo: 'DESLIGADA' });
   const fonte = await fonteDoEscopo(id, escopo);
   if (!fonte) return resp(404, { erro: 'Calendário não encontrado.' });
-  if (!(await acordoPermiteLigar(fonte.parceiro_id))) return resp(409, { erro: MSG_POR_ACEITAR, codigo: 'ACORDO_POR_ACEITAR' });
+  const travao = await travaoCasaDoParceiro(fonte, escopo);
+  if (travao) return travao;
+  if (!(await acordoPermiteLigar(fonte.parceiro_id))) return resp(409, { erro: msgPorAceitar(escopo), codigo: 'ACORDO_POR_ACEITAR' });
   if (typeof url !== 'string') return resp(400, { erro: 'O link tem de ser um texto.' });
   const analise = analisarUrl(url);
   if (!analise.ok) return resp(400, { erro: analise.erro, codigo: analise.codigo });
   if (analise.canal_chave !== fonte.canal_chave) return resp(400, { erro: 'O novo link tem de ser do mesmo canal.' });
   const hash = hmac(normalizarUrl(analise.url, analise.canal));
   const usada = await FonteCalendario.findOne({ url_hash: hash, removida: false, _id: { $ne: fonte._id } }).select('propriedade_id parceiro_id empresa_id').lean();
-  if (usada) return resp(409, await corpoLinkUsado(usada, escopo.empresaId, 'LINK_REPETIDO'));
+  if (usada) return resp(409, await corpoLinkUsado(usada, escopo, 'LINK_REPETIDO'));
   fonte.url_cifrada = cifrar(analise.url.href, String(fonte._id)); fonte.url_hash = hash; fonte.url_mascara = mascara(analise.url); fonte.url_host = analise.host.slice(0, 120);
   fonte.estado = 'ativa'; fonte.motivo_estado = null; fonte.erros_consecutivos = 0; fonte.etag = undefined; fonte.last_modified = undefined; fonte.ultimo_erro = undefined; fonte.falha_desde = undefined; fonte.aviso_falha_enviado_em = undefined;
   fonte.proxima_leitura_em = new Date();
@@ -243,6 +265,8 @@ async function atualizarAgora({ id, escopo, ator, transporte = pedir, agora = ne
   if (!chavesConfiguradas()) return resp(503, { erro: MSG_DESLIGADA, codigo: 'DESLIGADA' });
   const fonte = await fonteDoEscopo(id, escopo);
   if (!fonte) return resp(404, { erro: 'Calendário não encontrado.' });
+  const travao = await travaoCasaDoParceiro(fonte, escopo);
+  if (travao) return travao;
   if (fonte.pedido_manual_em && agora.getTime() - fonte.pedido_manual_em.getTime() < INTERVALO_MANUAL_MS) {
     const falta = Math.ceil((INTERVALO_MANUAL_MS - (agora.getTime() - fonte.pedido_manual_em.getTime())) / 60000);
     return resp(429, { erro: `Já atualizaste há pouco. Tenta outra vez dentro de ${falta} min.`, codigo: 'DEMASIADO_CEDO' });
@@ -259,12 +283,14 @@ async function reativarLigacao({ id, escopo, transporte = pedir }) {
   const fonte = await FonteCalendario.findOne({ _id: mongoose.isValidObjectId(id) ? id : null, removida: false, empresa_id: escopo.empresaId, ...(escopo.parceiroId ? { parceiro_id: escopo.parceiroId } : {}) }).select('+url_cifrada');
   if (!fonte) return resp(404, { erro: 'Calendário não encontrado.' });
   if (fonte.motivo_estado === 'casa_ligada_smoobu') return resp(400, { erro: 'Esta casa recebe as reservas pelo Smoobu: não pode ter calendários externos.' });
-  if (!(await acordoPermiteLigar(fonte.parceiro_id))) return resp(409, { erro: MSG_POR_ACEITAR, codigo: 'ACORDO_POR_ACEITAR' });
+  const travao = await travaoCasaDoParceiro(fonte, escopo);
+  if (travao) return travao;
+  if (!(await acordoPermiteLigar(fonte.parceiro_id))) return resp(409, { erro: msgPorAceitar(escopo), codigo: 'ACORDO_POR_ACEITAR' });
   try {
     const feed = await buscarFeed(decifrar(fonte.url_cifrada, String(fonte._id)), { transporte });
     analisarIcal(feed.texto, { canal: fonte.canal, hmac: (t) => hmac(t) });
   } catch (e) {
-    return resp(200, { ok: false, erro: mensagemErro(e.codigo || 'outro', { canal: canalTexto(fonte.canal, fonte.rotulo) }), codigo: e.codigo || 'outro', temporario: eErroTemporario(e.codigo || 'outro') });
+    return resp(200, { ok: false, erro: mensagemErro(e.codigo || 'outro', { canal: canalTexto(fonte.canal, fonte.rotulo), paraGestor: !escopo.parceiroId }), codigo: e.codigo || 'outro', temporario: eErroTemporario(e.codigo || 'outro') });
   }
   await FonteCalendario.updateOne({ _id: fonte._id }, { $set: { estado: 'ativa', motivo_estado: null, erros_consecutivos: 0, proxima_leitura_em: new Date() }, $unset: { ultimo_erro: 1, falha_desde: 1, pausada_em: 1 } });
   const l = await sincronizarFonte(fonte._id, { origem: 'retoma', transporte, esperaLockMs: 3000 });
@@ -274,22 +300,54 @@ async function reativarLigacao({ id, escopo, transporte = pedir }) {
 async function impactoRemocao({ id, escopo }) {
   const fonte = await fonteDoEscopo(id, escopo);
   if (!fonte) return resp(404, { erro: 'Calendário não encontrado.' });
+  const travao = await travaoCasaDoParceiro(fonte, escopo);
+  if (travao) return travao;
   const i = await contarImpactoRemocao(fonte);
   return resp(200, { limpezas_a_cancelar: i.limpezas, reservas: i.reservas });
 }
 
+/**
+ * Remove a ligação. Atómico: um trinco com validade (`a_remover_em`) garante que só UM pedido remove e cancela as limpezas;
+ * os outros recebem 404 (já removida) ou 409 (em curso). Se falhar a meio, o trinco liberta-se e a repetição retoma
+ * (removerFonte apaga cada reserva externa ao tratá-la, por isso não duplica nem deixa limpezas por cancelar).
+ */
+const VALIDADE_TRINCO_MS = 2 * 60000;
 async function removerLigacao({ id, escopo, ator }) {
   const fonte = await fonteDoEscopo(id, escopo);
   if (!fonte) return resp(404, { erro: 'Calendário não encontrado.' });
-  const r = await removerFonte(fonte, { ator });
+  const travao = await travaoCasaDoParceiro(fonte, escopo);
+  if (travao) return travao;
+  const agora = new Date();
+  const ganhou = await FonteCalendario.findOneAndUpdate(
+    { _id: fonte._id, removida: false, $or: [{ a_remover_em: null }, { a_remover_em: { $lt: new Date(agora.getTime() - VALIDADE_TRINCO_MS) } }] },
+    { $set: { a_remover_em: agora } },
+  ).select('_id').lean();
+  if (!ganhou) {
+    const ja = await FonteCalendario.exists({ _id: fonte._id, removida: false });
+    return ja ? resp(409, { erro: 'Este calendário já está a ser removido. Espera um momento e atualiza.', codigo: 'REMOCAO_EM_CURSO' }) : resp(404, { erro: 'Calendário não encontrado.' });
+  }
+  let r;
+  try {
+    r = await removerFonte(fonte, { ator, semAvisoGestor: ator.tipo !== 'gestor' });
+  } catch (e) {
+    await FonteCalendario.updateOne({ _id: fonte._id, removida: false }, { $unset: { a_remover_em: 1 } }).catch(() => undefined);
+    throw e;
+  }
+  await FonteCalendario.updateOne({ _id: fonte._id }, { $unset: { a_remover_em: 1 } });
   registarAuditoria({ utilizador_id: ator.id, utilizador_nome: ator.nome || '', empresa_id: escopo.empresaId, acao: 'eliminar', recurso: 'calendario_externo', recurso_id: String(fonte._id), descricao: `Calendário removido (${fonte.url_mascara}); ${r.canceladas} limpezas futuras canceladas` });
+  if (ator.tipo !== 'gestor') {
+    // Um só aviso ao gestor: quem removeu, a casa e quantas limpezas foram canceladas.
+    const casa = await Propriedade.findById(fonte.propriedade_id).select('nome').lean();
+    const n = r.canceladas;
+    await avisarGestor(escopo.empresaId, 'Calendário removido pelo proprietário', `${ator.nome || 'Um proprietário'} removeu o calendário ${canalTexto(fonte.canal, fonte.rotulo)} da casa ${(casa && casa.nome) || 'sem nome'}: ${n === 0 ? 'nenhuma limpeza futura foi cancelada' : n === 1 ? '1 limpeza futura foi cancelada' : `${n} limpezas futuras foram canceladas`}.`, { chave: `cal_parceiro_remove:${fonte._id}` });
+  }
   return resp(200, { mensagem: 'Calendário desligado.', limpezas_canceladas: r.canceladas });
 }
 
 /** Lista as ligações do escopo (com contagens). */
 async function listarLigacoes({ escopo, propriedadeId = null, estado = null }) {
   const filtro = { removida: false, empresa_id: escopo.empresaId, ...(escopo.parceiroId ? { parceiro_id: escopo.parceiroId } : {}) };
-  if (propriedadeId && mongoose.isValidObjectId(propriedadeId)) filtro.propriedade_id = propriedadeId;
+  if (idTexto(propriedadeId)) filtro.propriedade_id = propriedadeId;
   if (estado && ['ativa', 'erro', 'pausada', 'suspensa'].includes(estado)) filtro.estado = estado;
   const fontes = await FonteCalendario.find(filtro).populate('propriedade_id', 'nome').sort({ createdAt: 1 }).lean();
   const out = [];
@@ -303,7 +361,7 @@ async function listarLigacoes({ escopo, propriedadeId = null, estado = null }) {
     ]);
     out.push(fonteParaApi(f, { n_reservas: reservas, n_por_confirmar: por_confirmar }, { paraGestor: !escopo.parceiroId }));
   }
-  // O proprietário não corrige links: se algo falha, contacta a empresa (se tiver contacto no perfil).
+  // O proprietário corrige os links; se precisar de ajuda, tem o contacto da empresa (se estiver no perfil).
   let contacto = null;
   if (escopo.parceiroId) {
     const emp = await Empresa.findById(escopo.empresaId).select('nome telefone email').lean();

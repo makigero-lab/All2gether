@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SoAdministrador } from "@/components/gestor/so-administrador";
+import { useEhAdmin } from "@/lib/use-eh-admin";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, ChevronLeft, Info, Loader2, Minus, Plus, Save, Shirt, Trash2, Undo2 } from "lucide-react";
 
@@ -39,6 +41,7 @@ const EXEMPLOS: Array<{ rotulo: string; tipologia: number | null; hospedes: numb
 ];
 
 export default function KitRoupaConfigPage() {
+  const admin = useEhAdmin();
   const [regra, setRegra] = useState<RegraKitDTO | null>(null);
   const [original, setOriginal] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -107,6 +110,9 @@ export default function KitRoupaConfigPage() {
   }
 
   const pre = useMemo(() => (regra ? EXEMPLOS.map((e) => ({ ...e, ...calcularPreVisualizacao(regra, e.tipologia, e.hospedes) })) : []), [regra]);
+
+  // A regra geral do kit só a muda o administrador; o ajuste por casa e a correção por limpeza continuam com o gestor.
+  if (admin === false) return <SoAdministrador titulo="Kit de roupa" />;
 
   if (loading) {
     return (

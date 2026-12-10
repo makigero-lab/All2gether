@@ -31,24 +31,22 @@ function criarHandlers(papel) {
       return await fn(req, res);
     } catch (err) { return erroInterno(res, nome, err); }
   };
-  // Só o gestor liga, testa, corrige e remove calendários: ao proprietário a API responde 403.
-  const soGestor = (fn) => (ehGestor ? fn : async (req, res) => res.status(403).json({ erro: 'Só a All2gether liga, muda ou remove os calendários. Fala com o teu gestor.', codigo: 'SO_GESTOR' }));
   const h = {
     listar: corre('listar', async (req, res) => enviar(res, await S.listarLigacoes({ escopo: escopo(req), propriedadeId: req.query.propriedade_id, estado: req.query.estado }))),
-    testar: soGestor(corre('testar', async (req, res) => {
+    testar: corre('testar', async (req, res) => {
       // O limite de testes (utilizador, site e link) é aplicado no serviço, depois de validar o pedido.
       const b = req.body || {};
       return enviar(res, await S.testarLigacao({ propriedadeId: b.propriedade_id, url: b.url, escopo: escopo(req), utilizadorId: req.user.id }));
-    })),
-    criar: soGestor(corre('criar', async (req, res) => {
+    }),
+    criar: corre('criar', async (req, res) => {
       const b = req.body || {};
       return enviar(res, await S.criarLigacao({ propriedadeId: b.propriedade_id, url: b.url, rotulo: b.rotulo, escopo: escopo(req), ator: ator(req) }));
-    })),
-    substituir: soGestor(corre('substituir', async (req, res) => enviar(res, await S.substituirLigacao({ id: req.params.id, url: (req.body || {}).url, escopo: escopo(req), ator: ator(req) })))),
+    }),
+    substituir: corre('substituir', async (req, res) => enviar(res, await S.substituirLigacao({ id: req.params.id, url: (req.body || {}).url, escopo: escopo(req), ator: ator(req) }))),
     atualizar: corre('atualizar', async (req, res) => enviar(res, await S.atualizarAgora({ id: req.params.id, escopo: escopo(req), ator: ator(req) }))),
-    reativar: soGestor(corre('reativar', async (req, res) => enviar(res, await S.reativarLigacao({ id: req.params.id, escopo: escopo(req) })))),
-    impacto: soGestor(corre('impacto', async (req, res) => enviar(res, await S.impactoRemocao({ id: req.params.id, escopo: escopo(req) })))),
-    remover: soGestor(corre('remover', async (req, res) => enviar(res, await S.removerLigacao({ id: req.params.id, escopo: escopo(req), ator: ator(req) })))),
+    reativar: corre('reativar', async (req, res) => enviar(res, await S.reativarLigacao({ id: req.params.id, escopo: escopo(req) }))),
+    impacto: corre('impacto', async (req, res) => enviar(res, await S.impactoRemocao({ id: req.params.id, escopo: escopo(req) }))),
+    remover: corre('remover', async (req, res) => enviar(res, await S.removerLigacao({ id: req.params.id, escopo: escopo(req), ator: ator(req) }))),
     leituras: corre('leituras', async (req, res) => enviar(res, await S.listarLeituras({ id: req.params.id, escopo: escopo(req), limite: req.query.limite, completo: ehGestor }))),
     estado: corre('estado', async (req, res) => enviar(res, await S.mudarEstado({ id: req.params.id, acao: (req.body || {}).acao, escopo: escopo(req), ator: ator(req) }))),
     listarExternas: corre('listarExternas', async (req, res) => enviar(res, await S.listarReservasExternas({ escopo: escopo(req), estado: req.query.estado || 'por_confirmar', parceiroId: req.query.parceiro_id, pular: req.query.pular, proximosDias: req.query.proximos_dias, ate: req.query.ate, incluirInativos: ehGestor && req.query.inativos === '1' }))),

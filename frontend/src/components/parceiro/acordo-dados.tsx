@@ -49,7 +49,7 @@ export function AvisoAcordo() {
   if (!a || !a.obrigatorio || a.aceite) return null;
   return (
     <div role="status" className="border-b bg-amber-50 px-4 py-2 text-sm dark:bg-amber-950/30">
-      <span className="mr-2">Tens um acordo de tratamento de dados por aceitar. Sem ele a All2gether não pode ligar os teus calendários.</span>
+      <span className="mr-2">Tens um acordo de tratamento de dados por aceitar. Sem ele não podes ligar os calendários das tuas casas e as ligações existentes ficam em pausa.</span>
       <Link href="/parceiro/acordo" className="inline-flex min-h-11 items-center font-medium underline sm:min-h-9">Ler e aceitar</Link>
     </div>
   );

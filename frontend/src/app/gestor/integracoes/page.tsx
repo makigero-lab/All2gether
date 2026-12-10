@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowLeft, FileWarning, Loader2, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { adminGet } from "@/lib/api";
-import { lerUtilizador } from "@/lib/auth";
+import { ehAdmin, lerUtilizador } from "@/lib/auth";
 import { AssistenteLigar, type CanalAssistente } from "@/components/gestor/integracoes/assistente-ligar";
 import { MatrizProprietario } from "@/components/gestor/integracoes/matriz-proprietario";
 import { ReservasPorConfirmarGestor } from "@/components/gestor/integracoes/por-confirmar";
@@ -14,7 +14,7 @@ import { msgErro, type Filtro, type ProprietarioResumo, type ResumoIntegracoes }
 
 /**
  * Integrações do gestor: vista geral por proprietário (uma linha cada), detalhe em matriz (Casa × canal) e o separador
- * «Reservas por confirmar» (lista única da empresa). Só o gestor liga, testa, corrige e remove.
+ * «Reservas por confirmar» (lista única da empresa). O gestor liga as de todas as casas; o proprietário, as suas.
  */
 function IntegracoesGestor() {
   const router = useRouter();
@@ -29,7 +29,7 @@ function IntegracoesGestor() {
   const [admin, setAdmin] = useState(false);
   const [assistente, setAssistente] = useState<{ p: ProprietarioResumo; casa?: string; canal?: CanalAssistente } | null>(null);
 
-  useEffect(() => { void lerUtilizador().then((u) => setAdmin(u?.role === "admin")); }, []);
+  useEffect(() => { void lerUtilizador().then((u) => setAdmin(ehAdmin(u))); }, []);
 
   const carregar = useCallback(async () => {
     try {

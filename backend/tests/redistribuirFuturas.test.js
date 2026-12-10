@@ -21,6 +21,7 @@ const Propriedade = require('../models/Propriedade');
 const Tarefa = require('../models/Tarefa');
 const Notificacao = require('../models/Notificacao');
 const Auditoria = require('../models/Auditoria');
+const { comoAdmin } = require('./helpersAdmin');
 
 let rs; let n = 0;
 const SENHA = 'p-de-teste-123';
@@ -54,7 +55,7 @@ async function cenario() {
   for (const off of [3, 4, 5]) for (const c of casas) {
     tarefas.push(await Tarefa.create({ empresa_id: e._id, propriedade_id: c._id, utilizador_id: staff[0]._id, equipa_atribuida: [staff[0]._id], data: new Date(`${dia(off)}T10:00:00Z`), tempo_limpeza_minutos: 90, estado: 'atribuida', smoobu_reserva_id: `R${n}_${k++}`, origem: 'smoobu' }));
   }
-  return { e, gestor, staff, casas, tarefas, tok: await login(gestor) };
+  return { e, gestor, staff, casas, tarefas, tok: await comoAdmin(await login(gestor)) };
 }
 const estado = async (e) => (await Tarefa.find({ empresa_id: e._id }).sort({ _id: 1 }).lean()).map((t) => `${t._id}|${eq(t)}|${t.data.toISOString()}|${t.estado}|${t.updatedAt.getTime()}`);
 
@@ -275,7 +276,7 @@ describe('libertar capacidade nunca toca fora do plano', () => {
     const d = dia(4);
     const man = await Tarefa.create({ empresa_id: e._id, propriedade_id: casaB._id, utilizador_id: S[0]._id, equipa_atribuida: [], data: new Date(`${d}T10:00:00Z`), tempo_limpeza_minutos: 360, estado: 'atribuida' });
     await Tarefa.create({ empresa_id: e._id, propriedade_id: casaVip._id, utilizador_id: S[1]._id, data: new Date(`${d}T10:00:00Z`), tempo_limpeza_minutos: 120, estado: 'atribuida', smoobu_reserva_id: 'V' + n, origem: 'smoobu' });
-    const tok = await login(g);
+    const tok = await comoAdmin(await login(g));
     const antes = await Tarefa.findById(man._id).lean();
     await new Promise((r) => setTimeout(r, 20));
     const marca = new Date();

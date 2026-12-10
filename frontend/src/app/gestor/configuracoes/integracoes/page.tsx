@@ -47,7 +47,8 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { adminGet, adminPut, adminPost, adminDelete } from "@/lib/api";
-import { lerUtilizador, type Role } from "@/lib/auth";
+import { ehAdmin, lerUtilizador, type Role } from "@/lib/auth";
+import { SoAdministrador } from "@/components/gestor/so-administrador";
 
 import { plural } from "@/lib/utils";
 type Toast = { tipo: "sucesso" | "erro"; msg: string } | null;
@@ -99,7 +100,7 @@ export default function IntegracoesPage() {
     let cancelado = false;
     (async () => {
       const user = await lerUtilizador();
-      if (!cancelado) setUserRole(user?.role ?? null);
+      if (!cancelado) setUserRole(ehAdmin(user) ? "admin" : user?.role ?? null);
     })();
     return () => { cancelado = true; };
   }, []);
@@ -381,6 +382,9 @@ export default function IntegracoesPage() {
       setImportando(false);
     }
   }
+
+  // Aberta por URL por um gestor: explica que é só do administrador (as ações do servidor também o exigem).
+  if (userRole !== null && userRole !== "admin") return <SoAdministrador titulo="Integrações e rotinas" />;
 
   if (loading) {
     return (
@@ -708,6 +712,7 @@ export default function IntegracoesPage() {
               variant="outline"
               onClick={handleSincronizar}
               disabled={sincronizando}
+              className="h-auto min-h-11 max-w-full whitespace-normal text-left sm:min-h-9"
               title="Recria as limpezas futuras a partir das reservas ativas do Smoobu."
             >
               {sincronizando ? (

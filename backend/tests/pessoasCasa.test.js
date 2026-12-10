@@ -16,6 +16,7 @@ const Tarefa = require('../models/Tarefa');
 const { cenario, auth } = require('./helpersLote');
 const { staffPorDefeito, staffManual, decidirPessoas } = require('../utils/pessoasCasa');
 const { idsEquipa } = require('../utils/equipaTarefa');
+const { comoAdmin } = require('./helpersAdmin');
 
 let mongod;
 beforeAll(async () => {
@@ -109,7 +110,7 @@ describe('importar do Smoobu: tipologia pelo nº de quartos', () => {
       return { ok: true, status: 200, json: async () => corpo, text: async () => JSON.stringify(corpo) };
     });
 
-    const r = await request(app).post('/api/gestor/smoobu/propriedades').set(auth(c.token)).send({});
+    const r = await request(app).post('/api/gestor/smoobu/propriedades').set(auth(await comoAdmin(c.token))).send({});
     expect(r.status).toBe(200);
     const nova = await Propriedade.findOne({ empresa_id: c.e._id, smoobu_id: '9003' }).lean();
     expect(nova.tipologia).toBe(2);
