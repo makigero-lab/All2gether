@@ -63,6 +63,7 @@ const { diaDe } = require('../utils/diaMudadoGestor');
 const { MSG_CREDENCIAIS_ILEGIVEIS } = require('../utils/segredoEmpresa');
 const { inicioAutomaticoSemToque, avisarParceiro } = require('../utils/cicloTarefa');
 const { estadoDaCasa, casaInativa } = require('../utils/casaAtiva');
+const casaNovaSmoobu = require('../utils/casaNovaSmoobu');
 
 /**
  * Avisa os gestores de que limpezas ficaram por atribuir. Com `opcoes.porAtribuir` (array)
@@ -578,16 +579,22 @@ async function criarTarefaPorReserva(
   }
 
   // 2. Match de propriedade por smoobu_id.
-  const propriedade = await Propriedade.findOne({
+  let propriedade = await Propriedade.findOne({
     smoobu_id: smoobuPropId,
     // SEGURANÇA (multi-tenant): se o webhook foi autenticado por uma empresa,
     // só pode afetar propriedades dessa empresa.
     ...(empresaRestrita ? { empresa_id: empresaRestrita } : {}),
   });
   if (!propriedade) {
-    throw new Error(
-      `Propriedade Smoobu ${smoobuPropId} não encontrada na BD. Importa/sincroniza as propriedades Smoobu primeiro.`
-    );
+    // Casa desconhecida: importa-a do Smoobu (só o que a API confirmar), avisa o gestor e segue;
+    // se não der, lança um erro com a empresa (WebhookLog) depois de avisar no sino.
+    propriedade = await casaNovaSmoobu.resolverCasaNova({
+      smoobuId: smoobuPropId,
+      reservaId,
+      empresaRestrita,
+      opcoes,
+      deps: depsCasaNova(),
+    });
   }
 
   // 3. Valida propriedade ativa.
@@ -1282,10 +1289,24 @@ async function atualizarTarefaPorReserva(
 
   // 2. Atualizar propriedade (se apartamento trocado).
   if (smoobuPropId) {
-    const propriedade = await Propriedade.findOne({
+    let propriedade = await Propriedade.findOne({
       smoobu_id: smoobuPropId,
       ...(empresaRestrita ? { empresa_id: empresaRestrita } : {}),
     });
+    // Reserva mudada no Smoobu para uma casa que a app não conhece: importa-a (ou lança o erro que
+    // o chamador trata: nova tentativa e aviso). Casas conhecidas: nada muda.
+    if (!propriedade) {
+      const atual = await Propriedade.findById(tarefa.propriedade_id).select('smoobu_id').lean();
+      if (!atual || String(atual.smoobu_id || '') !== String(smoobuPropId)) {
+        propriedade = await casaNovaSmoobu.resolverCasaNova({
+          smoobuId: smoobuPropId,
+          reservaId,
+          empresaRestrita,
+          opcoes,
+          deps: depsCasaNova(),
+        });
+      }
+    }
     if (propriedade) {
       if (String(tarefa.propriedade_id) !== String(propriedade._id)) {
         tarefa.propriedade_id = propriedade._id;
@@ -1662,6 +1683,31 @@ async function processarReservaSmoobu(payload, empresaId, empresaRestrita = null
   return null;
 }
 
+/** A limpeza do evento é para hoje ou amanhã (Europe/Lisbon) ou já passou? */
+function limpezaUrgente(payload) {
+  try {
+    const d = extrairDadosReserva(payload);
+    const dia = String(d.dataCheckOutRaw || d.dataCheckInRaw || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return false;
+    const amanha = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' });
+    return dia <= amanha;
+  } catch {
+    return false;
+  }
+}
+
+/** Aviso «reserva sem limpeza» de um evento de webhook (data e casa tiram-se do próprio payload). Nunca lança. */
+async function avisarFalhaDoEvento(payload, erro) {
+  try {
+    const d = extrairDadosReserva(payload);
+    await casaNovaSmoobu.avisarFalhas([
+      { id: String(erro.casaId || d.smoobuPropId), dia: d.dataCheckOutRaw || d.dataCheckInRaw, causa: erro.causa, empresaIds: erro.empresaIds || [], visivel: Boolean(erro.empresaIdLog) },
+    ]);
+  } catch (e) {
+    console.error('⚠️  [Smoobu] aviso de reserva sem limpeza:', e.message);
+  }
+}
+
 /**
  * Orquestra o processamento completo de um webhook Smoobu.
  *
@@ -1672,9 +1718,11 @@ async function processarReservaSmoobu(payload, empresaId, empresaRestrita = null
  * @param {import('mongoose').Types.ObjectId} webhookLogId - ID do WebhookLog criado na receção.
  * @param {import('mongoose').Types.ObjectId|null} empresaId - empresa resolvida na receção (best-effort).
  */
-async function processarWebhookSmoobu(payload, webhookLogId, empresaId, empresaRestrita = null) {
+async function processarWebhookSmoobu(payload, webhookLogId, empresaId, empresaRestrita = null, extra = {}) {
+  // `empresaIdLog`: empresa descoberta durante o processamento (casa importada), para o log.
+  // `autenticado`: o pedido trouxe chave válida (evento de confiança para importar casas novas).
+  const opcoesProc = { logId: webhookLogId, autenticado: extra.autenticado === true, recebidoEm: extra.recebidoEm };
   try {
-    const opcoesProc = { logId: webhookLogId };
     const resultado = await processarReservaSmoobu(payload, empresaId, empresaRestrita, opcoesProc);
 
     // Atualiza o WebhookLog para 'processado'. Se a data de saída ficou desconhecida, fica 'erro' com a
@@ -1683,11 +1731,12 @@ async function processarWebhookSmoobu(payload, webhookLogId, empresaId, empresaR
       await WebhookLog.findByIdAndUpdate(
         webhookLogId,
         opcoesProc.saidaDesconhecidaMsg
-          ? { status: 'erro', erro_msg: opcoesProc.saidaDesconhecidaMsg, empresa_id: empresaId || undefined }
+          ? { status: 'erro', erro_msg: opcoesProc.saidaDesconhecidaMsg, empresa_id: empresaId || opcoesProc.empresaIdLog || undefined }
           : {
               status: 'processado',
-              empresa_id: empresaId || undefined,
-              ...(opcoesProc.notaLog ? { erro_msg: opcoesProc.notaLog } : {}),
+              empresa_id: empresaId || opcoesProc.empresaIdLog || undefined,
+              // Retomado com sucesso: a nota «Tentativa n de N» já não vale.
+              ...(opcoesProc.notaLog ? { erro_msg: opcoesProc.notaLog } : extra.retomado ? { erro_msg: null } : {}),
             }
       );
     } catch (logErr) {
@@ -1700,14 +1749,58 @@ async function processarWebhookSmoobu(payload, webhookLogId, empresaId, empresaR
     return resultado;
   } catch (err) {
     console.error('❌ [Smoobu] erro ao processar reserva:', err.message);
+    const casaErr = err instanceof casaNovaSmoobu.ErroCasaSmoobu ? err : null;
 
-    // Atualiza o WebhookLog para 'erro' (mantém para reprocesso manual).
     try {
+      // Reserva cancelada/bloqueada de casa desconhecida: não precisa de limpeza, não é erro.
+      if (casaErr && casaErr.codigo === 'reserva_sem_limpeza') {
+        await WebhookLog.findByIdAndUpdate(webhookLogId, {
+          status: 'processado',
+          erro_msg: err.message,
+          empresa_id: empresaId || casaErr.empresaIdLog || undefined,
+        });
+        return undefined;
+      }
+
+      // Falha passageira numa casa desconhecida (API, limite, reserva ainda não visível, limpeza que
+      // falhou depois de importar a casa): o log fica 'recebido' e a retoma de webhooks presos
+      // (15 em 15 min) tenta de novo, até MAX_TENTATIVAS (todas as falhas contam, o teto também).
+      // Eventos SEM chave ficam marcados (`retido_sem_chave`): têm quota própria na retoma e um limite
+      // de retidos, para um estranho nunca atrasar os eventos de casas existentes nem os com chave.
+      const tentativas = (Number(extra.tentativas) || 0) + 1;
+      const retomavel = casaErr ? casaErr.retomavel : Boolean(opcoesProc.casaImportada);
+      const semChave = Boolean(casaErr) && !opcoesProc.autenticado;
+      const empresaLog = empresaId || (casaErr && casaErr.empresaIdLog) || opcoesProc.empresaIdLog || undefined;
+      let reter = retomavel && tentativas < casaNovaSmoobu.MAX_TENTATIVAS;
+      if (reter && semChave && !extra.tentativas) {
+        const retidos = await WebhookLog.countDocuments({ status: 'recebido', retido_sem_chave: true });
+        if (retidos >= casaNovaSmoobu.MAX_RETIDOS_SEM_CHAVE) reter = false; // o excesso fecha em erro (aviso agregado)
+      }
+      if (reter) {
+        await WebhookLog.findByIdAndUpdate(webhookLogId, {
+          tentativas,
+          erro_msg: `Tentativa ${tentativas} de ${casaNovaSmoobu.MAX_TENTATIVAS}: ${err.message} Vai tentar de novo sozinho.`,
+          empresa_id: empresaLog,
+          retido_sem_chave: semChave,
+        });
+        // Quem precisa de uma pessoa (chave, casa que o Smoobu não tem, empresa ambígua) avisa já; uma
+        // limpeza para hoje ou amanhã de uma casa real também (um aviso por empresa, causa e dia).
+        if (casaErr && (casaErr.avisoJa || (casaErr.real && limpezaUrgente(payload)))) await avisarFalhaDoEvento(payload, casaErr);
+        return undefined;
+      }
+
+      // Definitivo: 'erro' (o payload fica minimizado) e aviso no sino, uma vez por empresa, causa e dia.
       await WebhookLog.findByIdAndUpdate(webhookLogId, {
         status: 'erro',
         erro_msg: err.message,
-        empresa_id: empresaId || undefined,
+        empresa_id: empresaLog,
+        retido_sem_chave: false,
+        ...(retomavel ? { tentativas } : {}),
       });
+      if (casaErr) await avisarFalhaDoEvento(payload, casaErr);
+      else if (opcoesProc.casaImportada && opcoesProc.empresaIdLog) {
+        await avisarFalhaDoEvento(payload, { causa: 'tarefa', empresaIds: [opcoesProc.empresaIdLog], casaId: extrairDadosReserva(payload).smoobuPropId });
+      }
     } catch (logErr) {
       console.error(
         '⚠️  [Smoobu] falha ao marcar WebhookLog como erro:',
@@ -1836,6 +1929,17 @@ function extrairMoradaSmoobu(apt) {
  * @returns {Promise<Array>} array de apartamentos.
  * @throws {Error} com `.status` (400/502) para o handler devolver.
  */
+/** Nº de quartos de um apartamento do Smoobu (rooms.bedrooms), ou null. */
+function quartosDeApartamento(apt) {
+  const n = Number(apt?.rooms?.bedrooms ?? apt?.bedrooms);
+  return Number.isInteger(n) && n >= 0 && n <= 20 ? n : null;
+}
+
+/** Capacidade (hóspedes) de um apartamento do Smoobu, ou null. */
+function capacidadeDeApartamento(apt) {
+  return apt?.rooms?.maxOccupancy || apt?.maxOccupancy || null;
+}
+
 /**
  * Nº de quartos de um apartamento (GET /api/apartments/{id} -> rooms.bedrooms), para a tipologia.
  * A listagem do Smoobu não o traz. Best-effort: null se falhar.
@@ -1844,12 +1948,105 @@ async function buscarQuartosSmoobu(credSmoobu, smoobuId) {
   try {
     const r = await smoobuFetch(credSmoobu, `/api/apartments/${encodeURIComponent(smoobuId)}`, { timeoutMs: 10000 });
     if (!r.ok) return null;
-    const b = await r.json();
-    const n = Number(b?.rooms?.bedrooms ?? b?.bedrooms);
-    return Number.isInteger(n) && n >= 0 && n <= 20 ? n : null;
+    return quartosDeApartamento(await r.json());
   } catch {
     return null;
   }
+}
+
+/**
+ * Um apartamento do Smoobu (GET /api/apartments/{id}), distinguindo as respostas:
+ * 'ok' (com `apt` e `quartos`), 'nao_existe' (404), 'recusada' (401/403, chave) e 'erro' (rede, 5xx, corpo estranho).
+ */
+async function buscarApartamentoSmoobu(credSmoobu, smoobuId) {
+  let r;
+  try {
+    r = await smoobuFetch(credSmoobu, `/api/apartments/${encodeURIComponent(smoobuId)}`, { timeoutMs: 10000 });
+  } catch (err) {
+    return { tipo: 'erro', detalhe: err.message };
+  }
+  if (r.status === 404) return { tipo: 'nao_existe' };
+  if (r.status === 401 || r.status === 403) return { tipo: 'recusada' };
+  if (!r.ok) return { tipo: 'erro', detalhe: `HTTP ${r.status}` };
+  let corpo;
+  try {
+    corpo = await r.json();
+  } catch {
+    return { tipo: 'erro', detalhe: 'resposta não é JSON' };
+  }
+  const apt = corpo?.apartment ?? corpo?.data ?? corpo;
+  if (!apt || typeof apt !== 'object' || Array.isArray(apt)) return { tipo: 'erro', detalhe: 'resposta sem apartamento' };
+  // O Smoobu tem de devolver mesmo a casa pedida.
+  if (apt.id != null && String(apt.id) !== String(smoobuId)) return { tipo: 'erro', detalhe: 'apartamento diferente do pedido' };
+  return { tipo: 'ok', apt: { ...apt, id: apt.id ?? smoobuId }, quartos: quartosDeApartamento(apt) };
+}
+
+/**
+ * Casas da conta Smoobu (id -> nome) (a mesma listagem de «Importar propriedades», `GET /api/apartments`,
+ * que no código não é paginada): 'ok' (com `casas`), 'recusada' (chave) ou 'erro'.
+ */
+async function listarApartamentosSmoobu(credSmoobu) {
+  try {
+    const apartments = await buscarApartamentosSmoobu(credSmoobu);
+    return { tipo: 'ok', casas: new Map(apartments.filter((a) => a && a.id != null).map((a) => [String(a.id), typeof a.name === 'string' ? a.name.trim() : ''])) };
+  } catch (err) {
+    return { tipo: err && err.message === MSG_SMOOBU_401 ? 'recusada' : 'erro' };
+  }
+}
+
+/** Dependências do importador de casas novas (injetáveis nos testes do módulo). */
+function depsCasaNova() {
+  return { obterApiKeySmoobu, listarApartamentosSmoobu, buscarApartamentoSmoobu, buscarReservaSmoobu, criarCasaDoSmoobu, extrairDadosReserva };
+}
+
+/** Uma reserva do Smoobu (GET /api/reservations/{id}): 'ok' (com `reserva`), 'nao_existe', 'recusada' ou 'erro'. */
+async function buscarReservaSmoobu(credSmoobu, reservaId) {
+  let r;
+  try {
+    r = await smoobuFetch(credSmoobu, `/api/reservations/${encodeURIComponent(reservaId)}`, { timeoutMs: 10000 });
+  } catch (err) {
+    return { tipo: 'erro', detalhe: err.message };
+  }
+  if (r.status === 404) return { tipo: 'nao_existe' };
+  if (r.status === 401 || r.status === 403) return { tipo: 'recusada' };
+  if (!r.ok) return { tipo: 'erro', detalhe: `HTTP ${r.status}` };
+  try {
+    const corpo = await r.json();
+    const reserva = corpo?.data ?? corpo;
+    return reserva && typeof reserva === 'object' ? { tipo: 'ok', reserva } : { tipo: 'erro', detalhe: 'resposta sem reserva' };
+  } catch {
+    return { tipo: 'erro', detalhe: 'resposta não é JSON' };
+  }
+}
+
+/**
+ * Cria uma casa a partir de um apartamento do Smoobu (regras comuns à importação em massa e à
+ * importação automática): nome, morada, geocoding (modo rápido), capacidade, quartos/tipologia,
+ * pessoas pela regra e 45 min de limpeza por omissão. `quartos` omisso = lê-se do próprio `apt`.
+ */
+async function criarCasaDoSmoobu({ empresaId, apt, smoobuId, quartos }) {
+  const moradaTexto = extrairMoradaSmoobu(apt);
+  let coords = { lat: null, lng: null };
+  if (moradaTexto !== 'A definir') {
+    try {
+      const result = await obterCoordenadas(moradaTexto, { rapido: true });
+      if (result) coords = result;
+    } catch (e) {
+      console.warn('⚠️  [Smoobu] geocoding falhou (casa nova):', e.message);
+    }
+  }
+  const nQuartos = quartos === undefined ? quartosDeApartamento(apt) : quartos;
+  return Propriedade.create({
+    smoobu_id: String(smoobuId),
+    nome: apt.name || `Propriedade ${smoobuId}`,
+    morada: moradaTexto,
+    coordenadas: coords,
+    empresa_id: empresaId,
+    tempo_limpeza_minutos: 45,
+    capacidade_hospedes: capacidadeDeApartamento(apt),
+    tipologia: nQuartos,
+    ...decidirPessoas({ tipologia: nQuartos, staff_necessario_manual: false }, undefined),
+  });
 }
 
 async function buscarApartamentosSmoobu(credSmoobu) {
@@ -1993,8 +2190,7 @@ async function importarPropriedades(req, res) {
         }
 
         // Extrai capacidade (Smoobu usa rooms.maxOccupancy ou maxOccupancy).
-        const capacidade =
-          apt.rooms?.maxOccupancy || apt.maxOccupancy || null;
+        const capacidade = capacidadeDeApartamento(apt);
 
         // Constrói morada usando o helper (cobre várias estruturas).
         const moradaTexto = extrairMoradaSmoobu(apt);
@@ -2072,32 +2268,21 @@ async function importarPropriedades(req, res) {
           continue;
         }
 
-        // Nova propriedade: geocoding + create.
-        let coords = { lat: null, lng: null };
-        if (moradaTexto !== 'A definir') {
-          try {
-            const result = await obterCoordenadas(moradaTexto, { rapido: true });
-            if (result) coords = result;
-          } catch (e) {
-            console.warn(
-              '⚠️  [importarPropriedades] geocoding falhou (nova):',
-              e.message
-            );
+        // Nova propriedade (mesma função da importação automática).
+        // Um só pedido de detalhe (morada, capacidade, quartos): a lista só traz id e nome, e o detalhe
+        // não traz nem um nem outro (nunca se usa type.name como nome).
+        const det = await buscarApartamentoSmoobu(credSmoobu, smoobuId);
+        const aptNova = det.tipo === 'ok' ? { ...det.apt, id: smoobuId, name: apt.name } : apt;
+        try {
+          await criarCasaDoSmoobu({ empresaId, apt: aptNova, smoobuId, quartos: det.tipo === 'ok' ? det.quartos : null });
+        } catch (e) {
+          // Criada entretanto pela importação automática (índice único empresa + smoobu_id): já existe.
+          if (e && e.code === 11000) {
+            existentes++;
+            continue;
           }
+          throw e;
         }
-
-        const quartos = await buscarQuartosSmoobu(credSmoobu, smoobuId);
-        await Propriedade.create({
-          smoobu_id: smoobuId,
-          nome: apt.name || `Propriedade ${smoobuId}`,
-          morada: moradaTexto,
-          coordenadas: coords,
-          empresa_id: empresaId,
-          tempo_limpeza_minutos: 45,
-          capacidade_hospedes: capacidade,
-          tipologia: quartos,
-          ...decidirPessoas({ tipologia: quartos, staff_necessario_manual: false }, undefined),
-        });
         criadas++;
       } catch (err) {
         erros++;
@@ -2453,6 +2638,8 @@ async function executarSincronizacaoCore(empresaId, credSmoobu, opcoes = {}) {
     }
 
     const porAtribuir = []; // limpezas que ficaram por atribuir: UM aviso agregado no fim
+    // Casas desconhecidas: consultadas uma só vez por execução; avisos juntos no fim.
+    const partilhadoSync = { porAtribuir, origemApi: true, casasNovas: [], semLimpeza: [], casasDesconhecidas: new Map() };
     let criadas = 0;
     let existentes = 0;
     let erros = 0;
@@ -2555,7 +2742,8 @@ async function executarSincronizacaoCore(empresaId, credSmoobu, opcoes = {}) {
           continue;
         }
 
-        const resultado = await processarReservaSmoobu(payloadWebhook, empresaId, empresaId, { porAtribuir });
+        // Objeto novo por reserva (o processamento escreve nele); listas e memória são partilhadas.
+        const resultado = await processarReservaSmoobu(payloadWebhook, empresaId, empresaId, { ...partilhadoSync });
 
         if (jaExistia) {
           existentes++;
@@ -2564,6 +2752,10 @@ async function executarSincronizacaoCore(empresaId, credSmoobu, opcoes = {}) {
         }
         // resultado null = action ignorada ou reserva sem tarefa (não conta)
       } catch (err) {
+        // Casa que não se conseguiu importar: um só aviso por causa no fim (não um por casa nem por reserva).
+        if (err instanceof casaNovaSmoobu.ErroCasaSmoobu && err.causa) {
+          partilhadoSync.semLimpeza.push({ id: err.casaId, dia: reserva?.departure ?? reserva?.arrival, causa: err.causa, empresaIds: [empresaId], visivel: false });
+        }
         erros++;
         detalheErros.push({
           reservaId: reservaId != null ? String(reservaId) : null,
@@ -2578,6 +2770,8 @@ async function executarSincronizacaoCore(empresaId, credSmoobu, opcoes = {}) {
     }
 
     if (porAtribuir.length > 0) await enviarAvisoPorAtribuir(empresaId, porAtribuir);
+    if (partilhadoSync.casasNovas.length > 0) await casaNovaSmoobu.enviarAvisoCasasNovas(partilhadoSync.casasNovas);
+    if (partilhadoSync.semLimpeza.length > 0) await casaNovaSmoobu.avisarFalhas(partilhadoSync.semLimpeza);
 
     console.log(
       `✅ [Smoobu] sincronizarReservas: ${reservas.length} recebidas, ${criadas} criadas, ` +

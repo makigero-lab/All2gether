@@ -330,6 +330,14 @@ describe('WebhookLog guarda só o mínimo', () => {
   test('webhook real: o processamento usa a cópia completa e o log fica mínimo', async () => {
     await WebhookLog.deleteMany({});
     const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    // A casa do payload não existe: o Smoobu (simulado, nunca o real) responde 404 e o log fecha-se em erro.
+    const fetchAntes = global.fetch;
+    // A lista de casas da conta vem vazia e o resto dá 404.
+    global.fetch = jest.fn(async (url) => {
+      const lista = /\/api\/apartments$/.test(String(url));
+      const corpo = lista ? { apartments: [] } : {};
+      return { ok: lista, status: lista ? 200 : 404, statusText: lista ? '200' : '404', json: async () => corpo, text: async () => JSON.stringify(corpo) };
+    });
     await Empresa.create({ nome: 'W' + ++n, integracoes: { smoobu: { api_key: 'chave-do-webhook-real', ativo: true } } });
     const r = await request(app).post('/api/smoobu/webhook?key=chave-do-webhook-real').send(completo());
     expect(r.status).toBe(200);
@@ -339,6 +347,7 @@ describe('WebhookLog guarda só o mínimo', () => {
       await new Promise((ok) => setTimeout(ok, 100));
     }
     log.mockRestore();
+    global.fetch = fetchAntes;
     const l = await WebhookLog.findById(r.body.log_id).lean();
     expect(['processado', 'erro']).toContain(l.status);
     expect(texto(l.payload)).not.toContain('maria@');

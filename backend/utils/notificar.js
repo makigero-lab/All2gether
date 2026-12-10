@@ -145,6 +145,7 @@ async function avisarGestores(empresaId, titulo, texto, url = '/gestor/calendari
         criarInApp: true,
         tipo: 'aviso',
         ...(opts.chave ? { chave: opts.chave } : {}),
+        ...(opts.mensagem ? { mensagem: opts.mensagem } : {}),
       });
     }
   } catch (e) {

@@ -289,6 +289,15 @@ propriedadeSchema.virtual('moradaCompleta').get(function () {
   return this.morada || '';
 });
 
+// Uma casa do Smoobu só pode existir uma vez por empresa: eventos em paralelo da mesma casa nova
+// (webhooks + sincronização) criam uma só. Parcial: casas manuais (smoobu_id nulo ou vazio) não contam.
+// Se a produção tiver duplicados, a criação do índice falha (só fica registada) e a importação
+// automática continua protegida pelo trinco em memória (utils/casaNovaSmoobu.js).
+propriedadeSchema.index(
+  { empresa_id: 1, smoobu_id: 1 },
+  { unique: true, partialFilterExpression: { smoobu_id: { $type: 'string', $gt: '' } } }
+);
+
 // Garante que os virtuals são serializados em toJSON/toObject.
 propriedadeSchema.set('toJSON', { virtuals: true });
 propriedadeSchema.set('toObject', { virtuals: true });
