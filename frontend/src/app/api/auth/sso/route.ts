@@ -11,7 +11,7 @@
  *
  * SOLUÇÃO (arquitetura proxy):
  *   1. O Autocell redireciona o browser do admin para ESTA rota no frontend:
- *        https://all2gether.vercel.app/api/auth/sso?token=<jwt_externo>
+ *        https://app.all2gether.pt/api/auth/sso?token=<jwt_externo>
  *   2. Esta rota (no MESMO domínio do frontend) faz fetch ao backend em
  *      modo JSON (?json=true) — o backend valida o token SSO e devolve
  *      { sucesso: true, token: <jwt_interno> } SEM setar cookies.

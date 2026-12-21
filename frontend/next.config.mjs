@@ -59,6 +59,8 @@ const nextConfig = {
         source: "/:path*",
         headers: [
           { key: "Content-Security-Policy", value: politicaCsp() },
+          // frame-ancestors 'none' na CSP + X-Frame-Options para browsers antigos: a app nunca abre dentro de outro site.
+          { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],

@@ -9,7 +9,7 @@
  * Variáveis de ambiente (ver .env.example):
  *   - VAPID_PUBLIC_KEY  — chave pública (partilhada com o browser)
  *   - VAPID_PRIVATE_KEY — chave privada (assina as notificações)
- *   - VAPID_SUBJECT     — mailto:admin@all2gether.com
+ *   - VAPID_SUBJECT     — mailto:admin@all2gether.pt
  *
  * Gerar chaves: npx web-push generate-vapid-keys
  */
@@ -40,7 +40,7 @@ function configurarWebPush() {
   const publicKey = normalizarChaveVapid(process.env.VAPID_PUBLIC_KEY);
   const privateKey = normalizarChaveVapid(process.env.VAPID_PRIVATE_KEY);
   let subject =
-    process.env.VAPID_SUBJECT || 'mailto:admin@all2gether.com';
+    process.env.VAPID_SUBJECT || 'mailto:admin@all2gether.pt';
 
   // Garante que o subject tem o prefixo mailto: (exige o web-push).
   // Se vier só o email (ex: "makigerorr@gmail.com"), adiciona o prefixo.

@@ -2371,3 +2371,21 @@ Work Log:
 Stage Summary:
 - Suite completa local: 46 suites / 597 testes a passar; frontend lint e tsc --noEmit limpos.
 - Licao: antes de refatorizar ficheiros grandes, confirmar que a copia local esta sincronizada com o origin/dev (git pull) para o merge nao descartar trabalho do remoto.
+
+---
+Task ID: seguranca-achados-tester-2026-12-21
+Agent: Dev
+Task: corrigir as falhas de segurança encontradas pelo @Tester: redirecionamento aberto/XSS no login, token que sobrevive à mudança de perfil/empresa, passwords comuns aceites, segredo JWT de reserva no código, cabeçalhos e hosts antigos.
+
+Work Log:
+- Login (ALTA): novo `frontend/src/lib/caminho-seguro.ts` (`caminhoInterno`, `destinoAposLogin`): só caminhos internos (`/`, sem `//`, `/\`, `\` nem caracteres de controlo, também depois de descodificar até 3 vezes; resolvido contra uma origem fictícia tem de ficar nela) e, no login, só dentro da área do próprio perfil (`rotaPorRole`). `login/page.tsx` usa-o no `?from=`; `notification-bell.tsx` filtra `n.url`. Procurados outros destinos vindos do URL (`redirect`, `next`, `returnTo`, `callbackUrl`, `voltar`): o `middleware.ts` só usa o `pathname` próprio e o SSO redireciona para caminhos fixos.
+- Sessões (ALTA): `middleware/auth.js` compara a cada pedido o token com a BD: role, empresa (não exigida ao Super Admin, que trabalha sobre várias empresas) e `sv` = `Utilizador.sessao_versao` (novo campo, 0 por omissão; sobe por hook `pre('save')` com `$inc` quando mudam `password_hash`, `email`, `role` ou `empresa_id`). Login, SSO e impersonação põem `sv` no token. Impersonação: com gestor, o token é o do gestor (comparado com ele); sem gestor, o admin entra com o próprio id, role gestor e a empresa escolhida, e aí só se exige que o admin por trás continue admin ativo. Tokens antigos sem `sv` continuam a valer enquanto a BD estiver a 0. Cache de 30 s mantida (guarda o estado, não o resultado).
+- Passwords (MÉDIA): `backend/utils/validarPassword.js` + `utils/dados/passwords-comuns.txt` (SecLists xato-net 10 000, MIT) + palavras portuguesas/do produto; recusa sem maiúsculas/minúsculas, palavra comum com números/símbolos à volta, repetições, sequências e filas do teclado, email/nome da pessoa, e mais de 72 bytes (limite do bcrypt). Usado ao criar/editar membro (gestorController; na edição valida antes de qualquer escrita) e ao criar utilizador pelo Super Admin. Comentário "mín. 6" corrigido. Frontend: parceiros passava de 6 para 10 e os placeholders diziam "Mín. 6".
+- Segredo JWT (MÉDIA): sem reserva no código. Fora de `NODE_ENV=test` o backend não arranca sem `JWT_SECRET` com 32+ caracteres (ou com o antigo valor de exemplo); nos testes gera um aleatório por processo. `.env.example`: `JWT_SECRET=` vazio com instruções e `NODE_ENV=production` (comentado, obrigatório no Render). Outros segredos com reserva: nenhum (`AUTOCELL_SSO_SECRET` e `SMOOBU_WEBHOOK_SECRET` já falham fechados); o modo aberto do webhook do Smoobu não foi tocado.
+- Cabeçalhos (BAIXA): `next.config.mjs` + `X-Frame-Options: DENY`; `server.js` sem `x-powered-by` e com `X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'` e `X-Content-Type-Options: nosniff`.
+- Hosts (BAIXA): VAPID_SUBJECT por omissão `mailto:admin@all2gether.pt`; `all2gether.vercel.app` → `app.all2gether.pt` no SSO, README, docs e `.env.example`.
+
+Stage Summary:
+- Testes novos: `backend/tests/sessaoAcessosMudados.test.js`, `validarPassword.test.js`, `cabecalhosSeguranca.test.js`; `frontend/src/lib/caminho-seguro.test.mjs`. Alterado: `integration.test.js` usava `senha12345` (agora recusada por ser comum) nos 2 testes do Prompt 101; passou a uma frase, sem mudar o que se verifica.
+- Suite backend 102 suites / 1395 testes verdes; frontend tsc, lint e 187 testes limpos. Visto a correr: backend real com MongoDB em memória (não arranca sem JWT_SECRET; cabeçalhos; Password123 → 400; token de gestor passado a staff → 401 depois da cache de 30 s) e `next dev` (/login com X-Frame-Options e CSP).
+- Antes do merge: confirmar no Render `JWT_SECRET` com 32+ caracteres (senão o backend não arranca) e `NODE_ENV=production`.

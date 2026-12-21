@@ -25,6 +25,7 @@ const { interpretarCoordenadasManuais, validarLocalizacaoEscolhida, CoordenadasI
 
 const VINTE_QUATRO_HORAS_MS = 24 * 60 * 60 * 1000;
 const { registarAuditoria } = require('../utils/auditoria');
+const { validarPassword } = require('../utils/validarPassword');
 const { comMembro, filtroMembro, retirarMembroDoc, membrosPopulados, EXPR_MEMBROS } = require('../utils/equipaTarefa');
 const { FILTRO_SEM_PESSOA } = require('../utils/atribuicaoAutomatica');
 const { contarAvariasAbertas } = require('../utils/avarias');
@@ -1917,11 +1918,10 @@ exports.criarMembroEquipa = async (req, res) => {
       });
     }
 
-    // Validação da password (mínimo 10 caracteres).
-    if (String(password).length < 10) {
-      return res.status(400).json({
-        erro: 'A password deve ter pelo menos 10 caracteres.',
-      });
+    // Validação da password (mínimo 10 caracteres, sem passwords comuns nem padrões triviais).
+    const regraPassword = validarPassword(password, { email, nome });
+    if (!regraPassword.ok) {
+      return res.status(400).json({ erro: regraPassword.erro });
     }
 
     // Validação do role (se vier, tem de ser um dos permitidos).
@@ -2076,7 +2076,8 @@ exports.criarMembroEquipa = async (req, res) => {
  *
  * Body (todos opcionais, mas pelo menos um deve vir):
  *   { nome?, email?, role?, password? }
- *   - password: se vier, é guardada como NOVA hash bcrypt (mín. 6 chars).
+ *   - password: se vier, é guardada como NOVA hash bcrypt (regras em utils/validarPassword.js:
+ *               mín. 10 caracteres, sem passwords comuns nem padrões triviais).
  *               Se não vier, a password atual é mantida.
  *
  * Regras de segurança:
@@ -2138,6 +2139,18 @@ exports.atualizarMembroEquipa = async (req, res) => {
     }
     // SEGURANÇA: só o admin altera outros gestores (email/password = tomar a conta).
     if (recusaMexerEmGestor(req, res, { alvo: utilizador, roleNovo: role })) return;
+
+    // --- Password nova: valida já, antes de qualquer escrita (as propriedades são gravadas mais abaixo). ---
+    const mudaPassword = password !== undefined && password !== null && String(password) !== '';
+    if (mudaPassword) {
+      const regraPassword = validarPassword(password, {
+        email: email !== undefined ? email : utilizador.email,
+        nome: nome !== undefined ? nome : utilizador.nome,
+      });
+      if (!regraPassword.ok) {
+        return res.status(400).json({ erro: regraPassword.erro });
+      }
+    }
 
     // --- Cor no calendário (#rrggbb; null ou '' volta à cor automática) ---
     if (cor !== undefined) {
@@ -2331,12 +2344,8 @@ exports.atualizarMembroEquipa = async (req, res) => {
     }
 
     // --- Password (opcional: só se vier, faz hash nova) ---
-    if (password !== undefined && password !== null && String(password) !== '') {
-      if (String(password).length < 10) {
-        return res.status(400).json({
-          erro: 'A password deve ter pelo menos 10 caracteres.',
-        });
-      }
+    if (mudaPassword) {
+      // (já validada no início, antes de qualquer escrita.) Mudar a password termina as outras sessões (sessao_versao sobe no save: ver models/Utilizador.js).
       utilizador.password_hash = await bcrypt.hash(String(password), 10);
     }
 

@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { rotaPorRole, limparCacheAuth } from "@/lib/auth";
+import { destinoAposLogin } from "@/lib/caminho-seguro";
 import type { LoginResponse } from "@/lib/api";
 
 /**
@@ -24,8 +25,8 @@ import type { LoginResponse } from "@/lib/api";
  *   1. POST /api/auth/login (proxy same-origin que encaminha para o backend
  *      e guarda o token num cookie httpOnly no servidor).
  *   2. Em caso de sucesso, redireciona para o painel correto
- *      (admin→/admin, gestor→/gestor, staff→/staff) ou para ?from= se
- *      vier de uma rota protegida.
+ *      (admin→/gestor, gestor→/gestor, staff→/staff) ou para ?from= se
+ *      vier de uma rota protegida da MESMA área (validado: lib/caminho-seguro.ts).
  *
  * Prompt 113 (iteração 3) — Removido o fetch a /api/auth/me no mount.
  *
@@ -120,7 +121,9 @@ function LoginConteudo() {
       if (deOutraArea) {
         try { document.cookie = "a2g_aviso=outra-area; path=/; max-age=30; samesite=lax"; } catch { /* sem cookies: sem aviso */ }
       }
-      const destino = deOutraArea ? propria : from || propria;
+      // SEGURANÇA: o ?from= vem do URL e qualquer pessoa o pode escrever. Só caminhos internos da área do
+      // próprio perfil; outro site (https://, //, /\), javascript: ou outra área → painel próprio.
+      const destino = deOutraArea ? propria : destinoAposLogin(from, propria);
       router.push(destino);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao iniciar sessão.");

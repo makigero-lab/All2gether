@@ -468,7 +468,7 @@ Definidas no ficheiro `.env` (a criar a partir de `.env.example`). **Nunca** faz
 |-----------------|-------------|------------------------------------------------------------------|
 | `MONGODB_URI`   | ✅ Sim       | URI de ligação ao MongoDB (local, Atlas ou add-on do Render)     |
 | `PORT`          | ❌ Não        | Porta de escuta. Por defeito `5000`. No Render é injetada.       |
-| `JWT_SECRET`    | ✅ Sim (prod)| Segredo para assinar/verificar JWT. Em dev tem fallback. **Gerar valor aleatório longo em produção.** |
+| `JWT_SECRET`    | ✅ Sim (todos)| Segredo para assinar/verificar JWT, mín. 32 caracteres. Sem reserva no código: sem ele o backend não arranca (só os testes automáticos geram um aleatório). |
 | `JWT_EXPIRACAO` | ❌ Não        | Tempo de expiração do JWT (formato jsonwebtoken: `7d`, `12h`). Default `7d`. |
 | `FRONTEND_URL`  | ❌ Não        | Origem permitida para CORS (URL do frontend Vercel). Default `http://localhost:3000`. |
 | `AUTOCELL_SSO_SECRET` | ❌ Não | Segredo partilhado com o Autocell para SSO (ver §6.2). Se vazio, SSO desativado. |
@@ -664,7 +664,7 @@ Login com email + password. Valida a hash bcrypt e devolve um JWT.
   }
 }
 ```
-- **JWT payload:** `{ id, role, empresa_id }` assinado com `JWT_SECRET`, expira em `JWT_EXPIRACAO` (default `7d`).
+- **JWT payload:** `{ id, role, empresa_id, sv }` assinado com `JWT_SECRET`, expira em `JWT_EXPIRACAO` (default `7d`). A cada pedido, `middleware/auth.js` compara o role, a empresa e `sv` (versão da sessão, `Utilizador.sessao_versao`) com a BD: mudar o perfil, a empresa, o email ou a password termina as sessões antigas (401).
 - **Erros:** `400` email/password em falta; `401` credenciais inválidas / utilizador inativo / sem password definida; `429` muitas tentativas de login (rate limit); `500` erro interno.
 - **Rate limiting:** o login tem dois limitadores próprios (só contam tentativas falhadas): `loginAccountLimiter` — **10 falhas / 15 min por email** (defesa principal contra força bruta) — e `loginLimiter` — **200 falhas / 15 min por IP** (rede de segurança larga: atrás da Vercel o IP é partilhado por toda a equipa). `POST /api/auth/login` está **fora do limite global** de `/api/`. Ultrapassado o limite → `429`. Headers `RateLimit-*` enviados.
 
@@ -717,8 +717,8 @@ A proxy route do Next.js (`frontend/src/app/api/auth/sso/route.ts`) usa este mod
                                 └─────────────────────────┘
 ```
 
-1. O Autocell gera o JWT externo com `AUTOCELL_SSO_SECRET` e redireciona o browser para `https://all2gether.vercel.app/api/auth/sso?token=<jwt_externo>`.
-2. A proxy route do Next.js (no domínio do frontend) faz `fetch` ao backend em modo JSON: `GET https://all2gether-backend.../api/auth/sso?token=...&json=true`.
+1. O Autocell gera o JWT externo com `AUTOCELL_SSO_SECRET` e redireciona o browser para `https://app.all2gether.pt/api/auth/sso?token=<jwt_externo>`.
+2. A proxy route do Next.js (no domínio do frontend) faz `fetch` ao backend em modo JSON: `GET https://all2gether.onrender.com/api/auth/sso?token=...&json=true`.
 3. O backend valida o JWT externo, procura o admin por `email` + `role: 'admin'`, gera o JWT interno e devolve `{ sucesso: true, token }`.
 4. A proxy route define os cookies httpOnly `all2gether_token` + `all2gether_admin_token` no domínio do frontend (`sameSite: 'lax'`, `secure` em produção, `maxAge: 7d`) e redireciona para `/admin`.
 

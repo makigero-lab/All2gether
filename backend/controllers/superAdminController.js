@@ -29,6 +29,7 @@ const Tarefa = require('../models/Tarefa');
 const WebhookLog = require('../models/WebhookLog');
 const { JWT_SECRET } = require('../middleware/auth');
 const { registarAuditoria } = require('../utils/auditoria');
+const { validarPassword } = require('../utils/validarPassword');
 
 const TOKEN_EXPIRACAO = process.env.JWT_EXPIRACAO || '7d';
 // Impersonation: sessão curta (o admin pode repetir), nunca os 7 dias de um login normal.
@@ -148,6 +149,7 @@ exports.impersonarGestor = async (req, res) => {
     // middleware isGestor permite 'gestor', o token funciona no painel
     // /gestor. O id real do admin fica no token para auditoria.
     let tokenUser;
+    let versaoSessao = 0; // `sv` do utilizador cujo id vai no token (ver middleware/auth.js)
     if (gestor) {
       tokenUser = {
         id: String(gestor._id),
@@ -156,9 +158,10 @@ exports.impersonarGestor = async (req, res) => {
         role: gestor.role,
         empresa_id: String(gestor.empresa_id),
       };
+      versaoSessao = Number(gestor.sessao_versao) || 0;
     } else {
       // Carrega o admin (req.user) para ter nome/email reais.
-      const admin = await Utilizador.findById(req.user.id).select('nome email').lean();
+      const admin = await Utilizador.findById(req.user.id).select('nome email sessao_versao').lean();
       if (!admin) {
         return res.status(404).json({ erro: 'Conta de admin não encontrada.' });
       }
@@ -172,6 +175,7 @@ exports.impersonarGestor = async (req, res) => {
         role: 'gestor',
         empresa_id: String(empresa._id),
       };
+      versaoSessao = Number(admin.sessao_versao) || 0;
       console.log(
         `ℹ️  [impersonarGestor] Empresa "${empresa.nome}" sem gestor ativo — ` +
           `admin "${admin.email}" a aceder em modo override (empresa_id=${empresa._id}).`
@@ -185,6 +189,7 @@ exports.impersonarGestor = async (req, res) => {
         role: tokenUser.role,
         empresa_id: tokenUser.empresa_id,
         imp: String(req.user.id), // quem está realmente por trás (admin)
+        sv: versaoSessao,
       },
       JWT_SECRET,
       { expiresIn: TOKEN_IMPERSONACAO }
@@ -296,11 +301,10 @@ exports.criarUtilizadorEmpresa = async (req, res) => {
       });
     }
 
-    // Validação da password (mínimo 10 caracteres).
-    if (String(password).length < 10) {
-      return res.status(400).json({
-        erro: 'A password deve ter pelo menos 10 caracteres.',
-      });
+    // Validação da password (mínimo 10 caracteres, sem passwords comuns nem padrões triviais).
+    const regraPassword = validarPassword(password, { email, nome });
+    if (!regraPassword.ok) {
+      return res.status(400).json({ erro: regraPassword.erro });
     }
 
     // Validação do role (default 'gestor' — caso de uso principal).

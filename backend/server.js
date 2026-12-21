@@ -5,12 +5,13 @@
  * Variáveis de ambiente (ver .env.example):
  *   - MONGODB_URI        — URI de ligação ao MongoDB (obrigatória)
  *   - PORT               — porta do servidor (default 5000; Render injeta)
- *   - JWT_SECRET         — segredo de assinatura dos JWT (obrigatória)
+ *   - JWT_SECRET         — segredo de assinatura dos JWT (obrigatória, >= 32 caracteres; sem ela o
+ *                          servidor não arranca, exceto nos testes automáticos)
  *   - JWT_EXPIRACAO      — expiração do JWT (default "7d")
  *   - FRONTEND_URL       — origem permitida para CORS (default localhost:3000)
  *   - VAPID_PUBLIC_KEY   — Chave pública VAPID para Web Push (notificações push)
  *   - VAPID_PRIVATE_KEY  — Chave privada VAPID (assina as notificações)
- *   - VAPID_SUBJECT      — Identificador do emissor (mailto:admin@all2gether.com)
+ *   - VAPID_SUBJECT      — Identificador do emissor (mailto:admin@all2gether.pt)
  *                          Gerar com: npx web-push generate-vapid-keys
  *
  * NOTA: a instância `app` é exportada (module.exports) para poder ser
@@ -56,6 +57,17 @@ const { iniciarResumoGestor } = require('./jobs/resumoGestor');
 const { configurarWebPush } = require('./utils/push');
 
 const app = express();
+
+// Cabeçalhos de segurança (sem dependência nova). A API só responde JSON e ficheiros para descarregar:
+// não deve ser aberta dentro de outro site (frame-ancestors / X-Frame-Options) nem ter o tipo adivinhado
+// pelo browser (nosniff). A CSP mínima fica definida primeiro: uma rota que defina a sua substitui-a.
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  next();
+});
 
 // Trust proxy — necessário no Render (e outros PaaS) para que o express-rate-limit
 // leia correctamente o IP do cliente do header X-Forwarded-For. Sem isto, o

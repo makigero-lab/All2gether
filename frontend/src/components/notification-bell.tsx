@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
 
 import { cn, parsearDataSegura } from "@/lib/utils";
+import { caminhoInterno } from "@/lib/caminho-seguro";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -150,8 +151,10 @@ export function NotificationBell({ paraCima = false, noMenu = false }: { paraCim
     // Redireciona para a tarefa (staff) ou para o url.
     if (n.tarefa_id) {
       router.push(`/staff/tarefas/${n.tarefa_id}`);
-    } else if (n.url) {
-      router.push(n.url);
+    } else {
+      // SEGURANÇA: só caminhos internos da app (nunca outro site nem javascript:).
+      const destino = caminhoInterno(n.url);
+      if (destino) router.push(destino);
     }
   }
 

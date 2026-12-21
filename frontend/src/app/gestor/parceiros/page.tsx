@@ -125,8 +125,8 @@ export default function ParceirosPage() {
       setCriarErro("Nome, email e palavra-passe são obrigatórios.");
       return;
     }
-    if (criarForm.password.length < 6) {
-      setCriarErro("A password deve ter pelo menos 6 caracteres.");
+    if (criarForm.password.length < 10) {
+      setCriarErro("A password deve ter pelo menos 10 caracteres.");
       return;
     }
     setCriarSubmitting(true);
@@ -172,8 +172,8 @@ export default function ParceirosPage() {
       setEditErro("Nome e Email são obrigatórios.");
       return;
     }
-    if (editForm.password && editForm.password.length < 6) {
-      setEditErro("A password deve ter pelo menos 6 caracteres.");
+    if (editForm.password && editForm.password.length < 10) {
+      setEditErro("A password deve ter pelo menos 10 caracteres.");
       return;
     }
     setEditSubmitting(true);
@@ -431,7 +431,7 @@ export default function ParceirosPage() {
                   type={showPassword ? "text" : "password"}
                   value={criarForm.password}
                   onChange={(e) => setCriarForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder="Mín. 6 caracteres"
+                  placeholder="Mín. 10 caracteres, difícil de adivinhar"
                   required
                 />
                 <button

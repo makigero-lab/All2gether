@@ -876,7 +876,7 @@ function EquipaPage() {
                           onChange={(e) =>
                             setForm((f) => ({ ...f, password: e.target.value }))
                           }
-                          placeholder="Mín. 6 caracteres"
+                          placeholder="Mín. 10 caracteres, difícil de adivinhar"
                           required
                           className="pr-10"
                         />
