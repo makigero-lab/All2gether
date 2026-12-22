@@ -563,7 +563,8 @@ async function criarTarefaPorReserva(
         );
         return reativada || existente;
       }
-      // Webhook duplicado — sem ação.
+      // Webhook duplicado — sem ação (o log fica com a empresa da limpeza).
+      opcoes.empresaIdLog = existente.empresa_id;
       return existente;
     }
   }
@@ -596,6 +597,9 @@ async function criarTarefaPorReserva(
       deps: depsCasaNova(),
     });
   }
+  // A casa pode ter sido criada por outro evento depois de este ser recebido (sem empresa): o WebhookLog
+  // fica com a empresa da casa, senão não aparece na página Webhooks do gestor.
+  opcoes.empresaIdLog = propriedade.empresa_id;
 
   // 3. Valida propriedade ativa.
   const estadoCasa = await estadoDaCasa(propriedade);
@@ -1308,6 +1312,7 @@ async function atualizarTarefaPorReserva(
       }
     }
     if (propriedade) {
+      opcoes.empresaIdLog = propriedade.empresa_id; // para o WebhookLog (ver criarTarefaPorReserva)
       if (String(tarefa.propriedade_id) !== String(propriedade._id)) {
         tarefa.propriedade_id = propriedade._id;
         tarefa.empresa_id = propriedade.empresa_id;

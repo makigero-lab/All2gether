@@ -225,6 +225,24 @@ describe('importação automática (webhook, sem empresa identificada)', () => {
     expect(chamadas).toHaveLength(2); // uma lista (nome e pertença) e um detalhe (morada, capacidade, quartos)
   });
 
+  test.each([true, false])('evento recebido sem empresa e processado já com a casa criada: o registo fica com a empresa (autenticado: %s)', async (autenticado) => {
+    apts['702'] = apt(702);
+    regista(9300, 702);
+    regista(9301, 702);
+    await receber(evento(9300, 702), { autenticado });
+    const log = await receber(evento(9301, 702), { autenticado }); // empresaId null: na receção a casa ainda não existia
+    expect(log.status).toBe('processado');
+    expect(String(log.empresa_id)).toBe(String(empresa._id));
+    expect(await tarefasDe(9301)).toHaveLength(1);
+    // Evento repetido e alteração da mesma reserva, também recebidos sem empresa.
+    for (const acao of ['newReservation', 'updateReservation']) {
+      const l = await receber(evento(9301, 702, acao), { autenticado });
+      expect(l.status).toBe('processado');
+      expect(String(l.empresa_id)).toBe(String(empresa._id));
+    }
+    expect(await tarefasDe(9301)).toHaveLength(1);
+  });
+
   test('se a primeira reserva não se confirmar, a seguinte confirma e cria a casa', async () => {
     apts['703'] = apt(703);
     regista(9400, 703); // real
