@@ -2389,3 +2389,15 @@ Stage Summary:
 - Testes novos: `backend/tests/sessaoAcessosMudados.test.js`, `validarPassword.test.js`, `cabecalhosSeguranca.test.js`; `frontend/src/lib/caminho-seguro.test.mjs`. Alterado: `integration.test.js` usava `senha12345` (agora recusada por ser comum) nos 2 testes do Prompt 101; passou a uma frase, sem mudar o que se verifica.
 - Suite backend 102 suites / 1395 testes verdes; frontend tsc, lint e 187 testes limpos. Visto a correr: backend real com MongoDB em memória (não arranca sem JWT_SECRET; cabeçalhos; Password123 → 400; token de gestor passado a staff → 401 depois da cache de 30 s) e `next dev` (/login com X-Frame-Options e CSP).
 - Antes do merge: confirmar no Render `JWT_SECRET` com 32+ caracteres (senão o backend não arranca) e `NODE_ENV=production`.
+
+---
+Task ID: webhooklog-sem-empresa-2026-12-22
+Agent: Master
+Task: corrigir o WebhookLog sem empresa quando a casa nova é criada por outro evento em paralelo (fazia falhar ao acaso no CI o teste «rajada com chave válida»).
+
+Work Log:
+- Causa: o evento era recebido antes de a casa existir (sem empresa) e processado já com ela criada; esse caminho não preenchia `opcoes.empresaIdLog`. A limpeza era criada, mas o registo não aparecia em Webhooks.
+- `smoobuController.js`: `criarTarefaPorReserva` (casa encontrada e evento repetido) e `atualizarTarefaPorReserva` passam a preencher a empresa do log.
+
+Stage Summary:
+- Teste novo em `casaNovaSmoobu.test.js` que força essa ordem, com e sem chave.
