@@ -52,6 +52,11 @@ const webhookLogSchema = new mongoose.Schema(
     // Só é gravado a partir da passagem para webhook com chave; nos registos antigos fica por definir
     // (a interface não mostra nada). Em modo aberto serve para confirmar que o Smoobu já envia a chave.
     autenticado: { type: Boolean },
+    // Tentativas de processar um evento de casa desconhecida que falhou por motivo passageiro: o log fica
+    // 'recebido' e a retoma de webhooks presos tenta de novo (ver utils/casaNovaSmoobu.js).
+    tentativas: { type: Number, default: 0, min: 0 },
+    // Evento SEM chave de casa desconhecida à espera de retoma: tem quota própria na retoma (utils/casaNovaSmoobu.js).
+    retido_sem_chave: { type: Boolean, default: false },
     // Mensagem de erro (preenchida se status === 'erro').
     erro_msg: {
       type: String,

@@ -60,11 +60,11 @@ A API arranca na porta definida em `PORT` (por defeito **5000**).
 |---------------|------------------------------------------------|-------------------------------------------|
 | `MONGODB_URI` | URI de ligação ao MongoDB                       | `mongodb://localhost:27017/all2gether`      |
 | `PORT`        | Porta onde a API escuta (no Render é injetada) | `5000`                                    |
-| `JWT_SECRET`  | Segredo de assinatura dos JWT (obrigatório em produção) | `all2gether-dev-secret-change-me` |
+| `JWT_SECRET`  | Segredo de assinatura dos JWT (obrigatório em todos os ambientes, mín. 32 caracteres; sem ele o backend não arranca) | gerar com `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
 | `JWT_EXPIRACAO` | Expiração do JWT (default `7d`)              | `7d`                                      |
-| `FRONTEND_URL` | Origem permitida para CORS (URL do frontend)  | `https://all2gether.vercel.app`           |
+| `FRONTEND_URL` | Origem permitida para CORS (URL do frontend)  | `https://app.all2gether.pt`           |
 | `AUTOCELL_SSO_SECRET` | Segredo partilhado com o portal Autocell para SSO (v. `docs/BACKEND.md` §6.2) | `seu_segredo_sso_aqui` |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Chaves VAPID para notificações push (Web Push API) | `mailto:admin@all2gether.com` |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | Chaves VAPID para notificações push (Web Push API) | `mailto:admin@all2gether.pt` |
 
 ### Endpoints disponíveis
 

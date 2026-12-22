@@ -154,8 +154,25 @@ const utilizadorSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
+    // Versão das sessões: vai no JWT (`sv`) e o middleware de auth compara-a a cada pedido. Sobe sozinha
+    // (hook em baixo) quando mudam a password, o email, o perfil ou a empresa: os tokens antigos deixam de valer.
+    // Utilizadores antigos sem o campo contam como 0, tal como os tokens sem `sv`.
+    sessao_versao: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );
+
+// Ao mudar credenciais ou acessos por `save()`, termina as sessões abertas com os dados antigos.
+// `$inc` (atómico) para não depender de o campo ter sido lido; as alterações por updateOne/updateMany
+// (anonimização RGPD, seed do Super Admin) não passam aqui: a anonimização já desativa a conta, e o
+// role/empresa são também comparados diretamente com o token em middleware/auth.js.
+const CAMPOS_DA_SESSAO = ['password_hash', 'email', 'role', 'empresa_id'];
+utilizadorSchema.pre('save', function subirVersaoSessao() {
+  if (this.isNew) return;
+  if (CAMPOS_DA_SESSAO.some((c) => this.isModified(c))) this.$inc('sessao_versao', 1);
+});
 
 module.exports = mongoose.model('Utilizador', utilizadorSchema);

@@ -186,6 +186,35 @@ async function executarSincronizacaoSmoobuInterno() {
 }
 
 /**
+ * Nenhum log com tentativas (ou retido sem chave) sai da janela de retoma ainda 'recebido' em silêncio:
+ * um dia antes do fim fecha-se em 'erro' (o payload fica minimizado) com aviso ao gestor/admin.
+ */
+async function fecharTentativasExpiradas(agora, maxIdadeDias) {
+  try {
+    const WebhookLog = require('../models/WebhookLog');
+    const casaNova = require('../utils/casaNovaSmoobu');
+    const { extrairDadosReserva } = require('../controllers/smoobuController');
+    const limiteData = new Date(agora - (maxIdadeDias - 1) * 24 * 60 * 60 * 1000);
+    const velhos = await WebhookLog.find({ status: 'recebido', createdAt: { $lt: limiteData }, $or: [{ retido_sem_chave: true }, { tentativas: { $gt: 0 } }] })
+      .limit(50)
+      .lean();
+    for (const l of velhos) {
+      await WebhookLog.findByIdAndUpdate(l._id, {
+        status: 'erro',
+        retido_sem_chave: false,
+        erro_msg: 'A reserva não foi tratada em vários dias de tentativas: a limpeza pode não existir.',
+      });
+      if (l.empresa_id) {
+        const d = extrairDadosReserva(l.payload);
+        await casaNova.avisarFalhas([{ id: String(d.smoobuPropId), dia: d.dataCheckOutRaw || d.dataCheckInRaw, causa: 'api', empresaIds: [l.empresa_id], visivel: true }]);
+      }
+    }
+  } catch (err) {
+    console.error('⚠️  [Webhooks presos] fecho dos expirados:', err.message);
+  }
+}
+
+/**
  * Retoma webhooks presos: logs `recebido` há mais de `idadeMinutos` (processo reiniciado a meio,
  * erro ao gravar o estado...). Idempotente: o processamento já o é (tarefa por reserva) e cada
  * log é "reservado" atomicamente antes de ser processado, para duas instâncias não o repetirem.
@@ -194,7 +223,7 @@ async function executarSincronizacaoSmoobuInterno() {
  *
  * @returns {Promise<{ retomados: number, saltados: number, erros: number }>}
  */
-async function retomarWebhooksPresos({ idadeMinutos = 10, limite = 20, maxIdadeDias = 7 } = {}) {
+async function retomarWebhooksPresos({ idadeMinutos = 10, limite = 20, limiteRetidos = 20, maxIdadeDias = 7 } = {}) {
   if (retomaEmCurso) return { retomados: 0, saltados: 0, erros: 0, sobreposta: true };
   retomaEmCurso = true;
   try {
@@ -206,15 +235,16 @@ async function retomarWebhooksPresos({ idadeMinutos = 10, limite = 20, maxIdadeD
     const corte = new Date(agora - idadeMinutos * 60 * 1000);
     const desde = new Date(agora - maxIdadeDias * 24 * 60 * 60 * 1000);
 
-    const candidatos = await WebhookLog.find({
-      status: 'recebido',
-      updatedAt: { $lt: corte },
-      createdAt: { $gt: desde },
-    })
-      .sort({ createdAt: 1 })
-      .limit(limite)
-      .select('_id')
-      .lean();
+    // Quota própria para os eventos SEM chave de casa desconhecida (`retido_sem_chave`): nunca atrasam os
+    // logs de casas existentes nem os autenticados, que se tratam como sempre (os `limite` mais antigos).
+    const base = { status: 'recebido', updatedAt: { $lt: corte }, createdAt: { $gt: desde } };
+    const [normais, retidos] = await Promise.all([
+      WebhookLog.find({ ...base, retido_sem_chave: { $ne: true } }).sort({ createdAt: 1 }).limit(limite).select('_id').lean(),
+      WebhookLog.find({ ...base, retido_sem_chave: true }).sort({ createdAt: 1 }).limit(limiteRetidos).select('_id').lean(),
+    ]);
+    const candidatos = [...normais, ...retidos];
+
+    await fecharTentativasExpiradas(agora, maxIdadeDias);
 
     let retomados = 0;
     let saltados = 0;
@@ -265,7 +295,12 @@ async function retomarWebhooksPresos({ idadeMinutos = 10, limite = 20, maxIdadeD
           }
         }
 
-        await processarWebhookSmoobu(log.payload, log._id, log.empresa_id || null, log.empresa_id || null);
+        await processarWebhookSmoobu(log.payload, log._id, log.empresa_id || null, log.empresa_id || null, {
+          autenticado: log.autenticado === true,
+          tentativas: log.tentativas || 0,
+          retomado: true,
+          recebidoEm: new Date(log.createdAt).getTime(),
+        });
         retomados++;
       } catch (err) {
         erros++;

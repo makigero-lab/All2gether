@@ -119,6 +119,7 @@ exports.login = async (req, res) => {
         id: String(utilizador._id),
         role: utilizador.role,
         empresa_id: String(utilizador.empresa_id),
+        sv: Number(utilizador.sessao_versao) || 0, // versão da sessão: ver middleware/auth.js
       },
       JWT_SECRET,
       { expiresIn: TOKEN_EXPIRACAO }
@@ -513,9 +514,9 @@ function registarTokenSsoUsado(token) {
  *
  * Fluxo completo (modo JSON, recomendado para produção):
  *   1. Autocell redireciona o browser para:
- *        https://all2gether.vercel.app/api/auth/sso?token=<jwt_externo>
+ *        https://app.all2gether.pt/api/auth/sso?token=<jwt_externo>
  *   2. A proxy route do Next.js faz fetch ao backend:
- *        GET https://all2gether-backend.../api/auth/sso?token=...&json=true
+ *        GET https://all2gether.onrender.com/api/auth/sso?token=...&json=true
  *   3. O backend valida o JWT externo (AUTOCELL_SSO_SECRET), procura o
  *      admin por email, gera o JWT interno e devolve JSON.
  *   4. A proxy route do Next.js define os cookies httpOnly no domínio do
@@ -612,6 +613,7 @@ exports.ssoLogin = async (req, res) => {
         id: String(utilizador._id),
         role: utilizador.role,
         empresa_id: String(utilizador.empresa_id),
+        sv: Number(utilizador.sessao_versao) || 0, // versão da sessão: ver middleware/auth.js
       },
       JWT_SECRET,
       { expiresIn: TOKEN_EXPIRACAO }

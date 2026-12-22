@@ -331,7 +331,9 @@ router.post('/webhook', async (req, res) => {
           webhookLogId,
           empresaId,
           // SEGURANÇA: só restringe quando a chave identificou a empresa.
-          auth.empresaId || null
+          auth.empresaId || null,
+          // Chave válida (também em modo aberto): evento de confiança para a importação de casas novas.
+          { autenticado: auth.autenticado === true, recebidoEm: Date.parse(timestampRececao) }
         );
       } catch (err) {
         // Captura de segurança extra — processarWebhookSmoobu já tem o seu
