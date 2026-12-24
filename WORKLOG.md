@@ -2401,3 +2401,15 @@ Work Log:
 
 Stage Summary:
 - Teste novo em `casaNovaSmoobu.test.js` que força essa ordem, com e sem chave.
+
+---
+Task ID: publicacao-seguranca-2026-12-22
+Agent: Master
+Task: publicar em produção as correções das 9 falhas de segurança (cec2725) e verificar.
+
+Work Log:
+- Ordem do utilizador para o merge e a publicação, dada diretamente. A `main` já tinha o merge f5ff14a (22/12) e depois d450181; `main` = `dev`, CI verde nos dois commits.
+- Verificação em produção a 2026-12-24, só leitura: `/api/health` dá 200 (o backend arrancou com o JWT_SECRET novo). A API envia `X-Frame-Options: DENY`, `frame-ancestors 'none'` e `nosniff`, sem `X-Powered-By`. `/api/gestor/equipa` sem sessão dá 401. `app.all2gether.pt/login` dá 200, com `X-Frame-Options: DENY` e CSP.
+
+Stage Summary:
+- Em produção. Por fazer com o utilizador: o URL de SSO no Autocell (e se `all2gether.vercel.app` ainda é do projeto), os 2 registos SPF e o DMARC `p=none`, e o limite de login por IP atrás da Vercel.
